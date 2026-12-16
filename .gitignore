@@ -1,0 +1,44 @@
+# Secrets & Local Env Files (Never commit actual keys)
+.env
+.env.local
+.env.production
+.env.*.local
+**/.env
+**/.env.local
+**/.env.production
+!**/*.example
+!**/.env.example
+!**/.env.production.example
+
+# Backend Go binaries & build artifacts
+03-dev/backend/bin/
+**/*.exe
+*.exe
+
+# Frontend Node.js & Next.js build outputs
+03-dev/frontend/node_modules/
+03-dev/frontend/.next/
+03-dev/frontend/out/
+03-dev/frontend/.vercel/
+
+# Design backups & temporary FigCraft QA renders
+02-ui-design/*.backup.figcraft
+02-ui-design/_qa-*/
+02-ui-design/_showcase-renders/
+
+# QA temporary result dumps & local runtime artifacts
+04-qa-testing/scripts/*_results.json
+03-dev/backend/uploads/*.tmp
+*.log
+.DS_Store
+Thumbs.db
+
+# Internal Agent Docs & Rulebooks
+_agent/
+**/RULEBOOK_*.md
+**/AGENTS.md
+
+# Internal agent & workflow rulebooks
+_agent/
+**/RULEBOOK_*.md
+**/AGENTS.md

@@ -1,0 +1,169 @@
+{
+  "$schema": "pumve/component-registry/v1",
+  "projectId": "PRJ-01",
+  "baseGeometry": {
+    "desktopHeaderHeight": 60,
+    "mobileHeaderHeight": 52,
+    "unpaidReminderStripHeight": 40,
+    "buttonPrimaryHeight": 44,
+    "buttonCompactHeight": 36,
+    "inputFieldHeight": 44,
+    "strokeWidth": 1.5
+  },
+  "components": [
+    {
+      "id": "CMP-00",
+      "name": "BrandLogoSystem",
+      "variants": [
+        "wordmark-dark",
+        "wordmark-light",
+        "stacked-puma-dark",
+        "stacked-puma-light",
+        "capsule-emblem",
+        "puma-icon"
+      ],
+      "usage": "Navbar, Auth, Splash, First-Drop Poster, Footer, Admin Header"
+    },
+    {
+      "id": "CMP-01",
+      "name": "PrimaryStorefrontNavbar",
+      "variants": [
+        "desktop-1440-guest",
+        "desktop-1440-auth",
+        "mobile-390-guest",
+        "mobile-390-auth"
+      ],
+      "geometry": "1440x60px (Desktop, wordmark 17px) / 390x52px (Mobile, wordmark 15px), 1px bottom border #E5E4E0, sticky top",
+      "slots": [
+        "Logo CMP-00",
+        "NavLinks (FIRST DROP, KATALOG, LOOKBOOK)",
+        "SearchTrigger",
+        "AccountTrigger + UnpaidDot",
+        "BagTrigger + CountBadge"
+      ]
+    },
+    {
+      "id": "CMP-02",
+      "name": "UnpaidOrderTopStrip & EditorialFooter",
+      "variants": [
+        "unpaid-reminder-strip-desktop",
+        "unpaid-reminder-strip-mobile",
+        "footer-desktop",
+        "footer-mobile"
+      ],
+      "geometry": "Full-bleed #0A0A0A strip (height 40px) showing total + countdown + 'Lihat Pesanan' CTA; Footer with CMP-00 capsule emblem, legal links, and WhatsApp CS link"
+    },
+    {
+      "id": "CMP-03",
+      "name": "ActionButton",
+      "variants": [
+        "primary-solid-dark",
+        "primary-solid-light",
+        "secondary-outline",
+        "ghost-underline",
+        "danger-outline",
+        "loading-disabled"
+      ],
+      "geometry": "Height 44px (standard) / 36px (compact), radius 2px, uppercase label 12-13px semibold"
+    },
+    {
+      "id": "CMP-04",
+      "name": "FormInput & BiteshipAutocomplete",
+      "variants": [
+        "default",
+        "focused",
+        "filled",
+        "error-422",
+        "disabled",
+        "area-search-dropdown"
+      ],
+      "geometry": "Height 44px, radius 4px, 1px border #E5E4E0 (focused #0A0A0A, error #991B1B), floating/top label >=12px + inline error message"
+    },
+    {
+      "id": "CMP-05",
+      "name": "EditorialProductCard",
+      "variants": [
+        "default-in-stock",
+        "sold-out",
+        "drop-campaign-eligible"
+      ],
+      "geometry": "3:4 portrait image (radius 0px), top-left sharp badge ('SOLD OUT' #0A0A0A or 'FIRST DROP -50%' #0A0A0A), cutting tag ('BOXY CUT'), product title, tabular IDR price (no wishlist icon)"
+    },
+    {
+      "id": "CMP-06",
+      "name": "VariantSizePill & CuttingTag",
+      "variants": [
+        "size-available",
+        "size-selected",
+        "size-out-of-stock",
+        "cutting-badge"
+      ],
+      "geometry": "Min-width 48px, height 44px, radius 2px, 1px border; out-of-stock shows diagonal strike & muted #595959"
+    },
+    {
+      "id": "CMP-07",
+      "name": "FirstDropCountdown & QuotaMeter",
+      "variants": [
+        "upcoming-locked",
+        "live-quota-open",
+        "live-quota-exhausted"
+      ],
+      "geometry": "Dark obsidian card (#0A0A0A) with JetBrains Mono 28px tabular countdown (DD:HH:MM:SS) + 3-slot segmented quota indicator (Maks 1 pcs/akun)"
+    },
+    {
+      "id": "CMP-08",
+      "name": "CartLineItem & SummaryPanel",
+      "variants": [
+        "drawer-item",
+        "checkout-summary-item",
+        "drop-discount-applied-row"
+      ],
+      "geometry": "72x96px portrait thumbnail, title, size/cutting label, stepper (- 1 + capped at stock_qty), tabular IDR line total"
+    },
+    {
+      "id": "CMP-09",
+      "name": "OrderStatusBadge & BiteshipTrackingStepper",
+      "variants": [
+        "PENDING_PAYMENT",
+        "PAID",
+        "PACKED",
+        "SHIPPED",
+        "DELIVERED",
+        "CANCELLED"
+      ],
+      "geometry": "Sharp semantic pill (radius 2px, 12px uppercase) + vertical Biteship courier timeline with copyable tracking number"
+    },
+    {
+      "id": "CMP-10",
+      "name": "MobileSystemChrome & StickyBottomBar",
+      "variants": [
+        "status-bar-dynamic-island-390x47",
+        "home-indicator-390x34",
+        "sticky-cta-bottom-bar"
+      ],
+      "geometry": "Top 390x47px safe status bar; Bottom 390x34px home indicator or 390x84px sticky checkout/add-to-bag bar"
+    },
+    {
+      "id": "CMP-11",
+      "name": "AdminShell & DataTable",
+      "variants": [
+        "admin-sidebar-desktop",
+        "admin-topbar-mobile",
+        "kpi-stat-card",
+        "sku-order-table-row"
+      ],
+      "geometry": "240px left sidebar (Desktop), 1px border #E5E4E0, tabular-nums columns for price, stock_qty, and order_code"
+    },
+    {
+      "id": "CMP-12",
+      "name": "OverlayModal & SlideOverDrawer",
+      "variants": [
+        "right-drawer-420px",
+        "mobile-bottom-sheet",
+        "center-modal-480px",
+        "conflict-409-dialog"
+      ],
+      "geometry": "Pure card surface (#FFFFFF) without baked-in static backdrop (backdrop handled by prototype dim overlay), radius 4px/8px, explicit Close X button"
+    }
+  ]
+}

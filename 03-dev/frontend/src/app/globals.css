@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: var(--color-canvas);
+  --color-surface: var(--color-surface);
+  --color-surface-muted: var(--color-surface-muted);
+  --color-hairline: var(--color-hairline);
+  --color-control-border: var(--color-control-border);
+  --color-border-strong: var(--color-border-strong);
+  --color-ink: var(--color-ink);
+  --color-ink-secondary: var(--color-ink-secondary);
+  --color-ink-muted: var(--color-ink-muted);
+  --color-inverse: var(--color-inverse);
+  --color-nav-bg: var(--color-nav-bg);
+  --color-nav-hover: var(--color-nav-hover);
+  --color-nav-active: var(--color-nav-active);
+  --color-nav-text: var(--color-nav-text);
+  --color-success-fg: var(--color-success-fg);
+  --color-success-bg: var(--color-success-bg);
+  --color-warning-fg: var(--color-warning-fg);
+  --color-warning-bg: var(--color-warning-bg);
+  --color-danger-fg: var(--color-danger-fg);
+  --color-danger-bg: var(--color-danger-bg);
+  --color-info-fg: var(--color-info-fg);
+  --color-info-bg: var(--color-info-bg);
+
+  --font-display: var(--font-syne), var(--font-display-stack);
+  --font-sans: var(--font-plus-jakarta), var(--font-sans-stack);
+  --font-mono: var(--font-jetbrains-mono), var(--font-mono-stack);
+}
+
+html {
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  overflow-x: clip;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-plus-jakarta), var(--font-sans-stack);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-lh);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-display-hero {
+  font-family: var(--font-syne), var(--font-display-stack);
+  font-size: var(--text-display-mobile-size);
+  line-height: var(--text-display-mobile-lh);
+  font-weight: var(--text-display-weight);
+  letter-spacing: var(--text-display-ls);
+  text-transform: uppercase;
+}
+
+@media (min-width: 768px) {
+  .font-display-hero {
+    font-size: var(--text-display-size);
+    line-height: var(--text-display-lh);
+  }
+}
+
+.font-display-section {
+  font-family: var(--font-syne), var(--font-display-stack);
+  font-size: var(--text-h1-mobile-size);
+  line-height: var(--text-h1-mobile-lh);
+  font-weight: var(--text-h1-weight);
+  letter-spacing: var(--text-h1-ls);
+  text-transform: uppercase;
+}
+
+@media (min-width: 768px) {
+  .font-display-section {
+    font-size: var(--text-h1-size);
+    line-height: var(--text-h1-lh);
+  }
+}
+
+.font-metric-mono {
+  font-family: var(--font-jetbrains-mono), var(--font-mono-stack);
+  font-size: var(--text-metric-mobile-size);
+  line-height: var(--text-metric-mobile-lh);
+  font-weight: var(--text-metric-weight);
+  letter-spacing: var(--text-metric-ls);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+  .font-metric-mono {
+    font-size: var(--text-metric-size);
+    line-height: var(--text-metric-lh);
+  }
+}

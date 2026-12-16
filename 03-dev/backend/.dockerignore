@@ -1,0 +1,9 @@
+bin/
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.exe
+*.log
+uploads/*.tmp
+.git/
