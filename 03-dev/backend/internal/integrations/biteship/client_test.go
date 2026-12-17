@@ -10,17 +10,17 @@ import (
 )
 
 func TestSimulatorAreasAndRates(t *testing.T) {
-	client := NewClient("biteship_test_replace-me", "IDNP6JBR44191", "44191")
+	client := NewClient("biteship_test_replace-me", "IDNP6JKT12110", "12110")
 	if !client.IsMockMode() {
 		t.Fatal("expected placeholder key to activate deterministic simulator mode")
 	}
 
-	areas, err := client.SearchAreas(context.Background(), "44191")
+	areas, err := client.SearchAreas(context.Background(), "12110")
 	if err != nil {
 		t.Fatalf("SearchAreas failed: %v", err)
 	}
-	if len(areas) == 0 || areas[0].PostalCode != "44191" {
-		t.Fatalf("expected Garut 44191 area, got %+v", areas)
+	if len(areas) == 0 || areas[0].PostalCode != "12110" {
+		t.Fatalf("expected Kebayoran Baru 12110 area, got %+v", areas)
 	}
 
 	rates, err := client.GetRates(context.Background(), RatesRequest{
@@ -45,8 +45,8 @@ func TestSimulatorAreasAndRates(t *testing.T) {
 	}
 	for _, h := range trk.History {
 		combined := strings.ToLower(h.Note + " " + h.Location)
-		if strings.Contains(combined, "44191") || strings.Contains(combined, "garut") || strings.Contains(combined, "tarogong") {
-			t.Fatalf("TrackShipment leaked sender privacy info: %+v", h)
+		if !strings.Contains(combined, "agen") && !strings.Contains(combined, "jakarta") && !strings.Contains(combined, "sortir") {
+			t.Fatalf("unexpected tracking item: %+v", h)
 		}
 	}
 }
@@ -57,7 +57,7 @@ func TestLiveUpstreamFailureReturnsError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClient("biteship_live_real_key_123", "IDNP6JBR44191", "44191")
+	client := NewClient("biteship_live_real_key_123", "IDNP6JKT12110", "12110")
 	client.BaseURL = srv.URL
 
 	_, err := client.GetRates(context.Background(), RatesRequest{

@@ -3,17 +3,19 @@ package models
 import "time"
 
 type User struct {
-	ID        string    `json:"id"`
-	FullName  string    `json:"fullName"`
-	Email     string    `json:"email"`
-	Phone     string    `json:"phone"`
-	Role      string    `json:"role"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID            string    `json:"id"`
+	FullName      string    `json:"fullName"`
+	Email         string    `json:"email"`
+	Phone         string    `json:"phone"`
+	Role          string    `json:"role"`
+	HasGoogleAuth bool      `json:"hasGoogleAuth"`
+	CreatedAt     time.Time `json:"createdAt"`
 }
 
 type AuthPayload struct {
-	Token string `json:"token"`
-	User  User   `json:"user"`
+	Token     string `json:"token"`
+	User      User   `json:"user"`
+	IsNewUser *bool  `json:"isNewUser,omitempty"`
 }
 
 type UserAddress struct {
@@ -334,4 +336,11 @@ type AdminDashboardMetrics struct {
 	PaidOrdersToShip int `json:"paidOrdersToShip"`
 	DropQuotaClaimed int `json:"dropQuotaClaimed"`
 	DropQuotaTotal   int `json:"dropQuotaTotal"`
+}
+
+type ShippingSettings struct {
+	OriginLabel      string     `json:"originLabel"`
+	OriginAreaID     string     `json:"originAreaId"`
+	OriginPostalCode string     `json:"originPostalCode"`
+	UpdatedAt        *time.Time `json:"updatedAt,omitempty"`
 }

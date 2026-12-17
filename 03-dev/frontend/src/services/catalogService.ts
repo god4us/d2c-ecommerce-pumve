@@ -142,8 +142,15 @@ export const catalogService = {
   },
 
   async getProductBySlug(slug: string): Promise<Product> {
+    let normalizedSlug = slug.trim();
+    try {
+      normalizedSlug = decodeURIComponent(normalizedSlug);
+    } catch {
+      // keep raw slug if malformed percent encoding
+    }
+
     if (!USE_MOCK) {
-      const res = await httpRequest<Product>(`/products/${encodeURIComponent(slug)}`, {
+      const res = await httpRequest<Product>(`/products/${encodeURIComponent(normalizedSlug)}`, {
         method: "GET",
         skipAuth: true,
       });
@@ -152,7 +159,9 @@ export const catalogService = {
 
     await delayMock(100);
     const db = getMockDb();
-    const product = db.products.find((p) => p.slug === slug && p.isActive);
+    const product = db.products.find(
+      (p) => p.slug.toLowerCase() === normalizedSlug.toLowerCase() && p.isActive
+    );
     if (!product) {
       throw new ApiError({
         status: 404,

@@ -6,6 +6,13 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { useOverlay } from "@/contexts/OverlayContext";
+import {
+  isValidAddressDetail,
+  isValidIndonesianPhone,
+  isValidPostalCode,
+  sanitizePhoneInput,
+  validatePersonName,
+} from "@/lib/validation";
 import { addressService } from "@/services/addressService";
 import type { AddressInput, BiteshipArea, UserAddress } from "@/types/address";
 import { ApiError, getFieldError, type FieldErrors } from "@/types/api";
@@ -77,12 +84,41 @@ function AddressFormContent({
     e.preventDefault();
     setFieldErrors({});
     setSubmitError("");
+
+    const localErrors: FieldErrors = {};
+    const nameErr = validatePersonName(form.recipientName, "Nama penerima");
+    if (nameErr) localErrors.recipientName = nameErr;
+    if (!isValidIndonesianPhone(form.phone)) {
+      localErrors.phone =
+        "Nomor HP penerima harus nomor Indonesia yang valid (10–15 digit, diawali 08, 628, atau +628).";
+    }
+    if (!form.biteshipAreaId.trim()) {
+      localErrors.biteshipAreaId = "Pilih kecamatan / kota tujuan dari daftar.";
+    }
+    if (!isValidPostalCode(form.postalCode)) {
+      localErrors.postalCode = "Kode pos wajib tepat 5 digit angka.";
+    }
+    if (!isValidAddressDetail(form.addressDetail)) {
+      localErrors.addressDetail = "Alamat detail harus terdiri dari 10–300 karakter.";
+    }
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
+      const payloadToSave: AddressInput = {
+        ...form,
+        recipientName: form.recipientName.trim(),
+        phone: sanitizePhoneInput(form.phone),
+        postalCode: form.postalCode.trim(),
+        addressDetail: form.addressDetail.trim(),
+      };
       const saved = editingAddress
-        ? await addressService.updateAddress(editingAddress.id, form)
-        : await addressService.createAddress(form);
+        ? await addressService.updateAddress(editingAddress.id, payloadToSave)
+        : await addressService.createAddress(payloadToSave);
       onSaved?.(saved);
       window.dispatchEvent(new CustomEvent("pumve:address-saved", { detail: saved }));
       onClose();
@@ -113,16 +149,19 @@ function AddressFormContent({
         <Input
           label="Nama Penerima"
           value={form.recipientName}
+          maxLength={100}
           onChange={(e) => setForm((p) => ({ ...p, recipientName: e.target.value }))}
-          placeholder="cth: Rifky Firdaus"
+          placeholder="Nama lengkap penerima"
           error={getFieldError(fieldErrors, "recipientName")}
         />
         <Input
           label="No. WhatsApp / Telepon"
           type="tel"
+          inputMode="tel"
+          maxLength={15}
           value={form.phone}
-          onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
-          placeholder="081234567890"
+          onChange={(e) => setForm((p) => ({ ...p, phone: sanitizePhoneInput(e.target.value) }))}
+          placeholder="08xxxxxxxxxx"
           error={getFieldError(fieldErrors, "phone")}
         />
       </div>
@@ -138,13 +177,19 @@ function AddressFormContent({
           label="Kota / Kecamatan Terpilih"
           value={form.districtName ? `${form.districtName}, ${form.cityName}` : ""}
           readOnly
-          placeholder="Otomatis dari Biteship"
+          placeholder="Terisi otomatis setelah memilih area"
         />
         <Input
           label="Kode Pos (5 Digit)"
+          inputMode="numeric"
           value={form.postalCode}
-          onChange={(e) => setForm((p) => ({ ...p, postalCode: e.target.value }))}
-          placeholder="12190"
+          onChange={(e) =>
+            setForm((p) => ({
+              ...p,
+              postalCode: e.target.value.replace(/[^0-9]/g, "").slice(0, 5),
+            }))
+          }
+          placeholder="5 digit kode pos"
           maxLength={5}
           error={getFieldError(fieldErrors, "postalCode")}
           className="tabular-nums"
@@ -161,9 +206,10 @@ function AddressFormContent({
         <textarea
           id="address-detail-input"
           rows={3}
+          maxLength={300}
           value={form.addressDetail}
           onChange={(e) => setForm((p) => ({ ...p, addressDetail: e.target.value }))}
-          placeholder="Jl. Kemang Raya No. 42, Kel. Bangka..."
+          placeholder="Nama jalan, nomor rumah, blok, atau patokan..."
           className={`w-full rounded-[4px] border bg-[var(--color-surface)] px-3.5 py-2.5 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:outline-none ${
             fieldErrors.addressDetail
               ? "border-[var(--color-danger-fg)]"
@@ -210,8 +256,8 @@ export function AddressFormModal() {
     <Modal
       isOpen={isOpen}
       onClose={closeOverlay}
-      title={editingAddress ? "UBAH ALAMAT PENGIRIMAN" : "TAMBAH ALAMAT BITESHIP"}
-      subtitle="Pilih area kecamatan Biteship untuk akurasi tarif ongkos kirim real-time."
+      title={editingAddress ? "UBAH ALAMAT PENGIRIMAN" : "TAMBAH ALAMAT PENGIRIMAN"}
+      subtitle="Pilih kecamatan tujuan untuk perhitungan tarif ongkos kirim otomatis."
       maxWidthClass="max-w-lg"
     >
       {isOpen ? (

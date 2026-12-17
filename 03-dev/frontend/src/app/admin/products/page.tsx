@@ -544,7 +544,7 @@ export default function AdminProductsPage() {
                     type="text"
                     value={newCatName}
                     onChange={(e) => setNewCatName(e.target.value)}
-                    placeholder="Nama kategori baru (cth: Aksesoris)"
+                    placeholder="Nama kategori baru"
                     className="h-9 w-56 rounded-[4px] border border-[var(--color-control-border)] bg-[var(--color-surface)] px-3 text-xs"
                   />
                   <Button type="submit" variant="outline" size="compact" isLoading={isSavingCat}>
@@ -723,7 +723,7 @@ export default function AdminProductsPage() {
             label="Nama Template Size Chart"
             value={scName}
             onChange={(e) => setScName(e.target.value)}
-            placeholder="cth: Celana Wide / Baggy"
+            placeholder="Celana Wide / Baggy"
           />
 
           <Input

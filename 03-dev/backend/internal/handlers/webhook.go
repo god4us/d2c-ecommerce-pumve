@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -26,15 +27,37 @@ type WebhookHandler struct {
 	Mailer   *mailer.Client
 }
 
+// rawJSONString mempertahankan representasi mentah dari JSON (baik string maupun angka)
+// sehingga perhitungan SHA-512 Midtrans selalu memakai nilai asli persis dari payload.
+type rawJSONString string
+
+func (r *rawJSONString) UnmarshalJSON(data []byte) error {
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "" || trimmed == "null" {
+		*r = ""
+		return nil
+	}
+	if strings.HasPrefix(trimmed, `"`) {
+		var s string
+		if err := json.Unmarshal(data, &s); err != nil {
+			return err
+		}
+		*r = rawJSONString(s)
+		return nil
+	}
+	*r = rawJSONString(trimmed)
+	return nil
+}
+
 type midtransWebhookPayload struct {
-	OrderID           string `json:"order_id"`
-	StatusCode        string `json:"status_code"`
-	GrossAmount       string `json:"gross_amount"`
-	SignatureKey      string `json:"signature_key"`
-	TransactionID     string `json:"transaction_id"`
-	PaymentType       string `json:"payment_type"`
-	TransactionStatus string `json:"transaction_status"`
-	FraudStatus       string `json:"fraud_status"`
+	OrderID           string        `json:"order_id"`
+	StatusCode        rawJSONString `json:"status_code"`
+	GrossAmount       rawJSONString `json:"gross_amount"`
+	SignatureKey      string        `json:"signature_key"`
+	TransactionID     string        `json:"transaction_id"`
+	PaymentType       string        `json:"payment_type"`
+	TransactionStatus string        `json:"transaction_status"`
+	FraudStatus       string        `json:"fraud_status"`
 }
 
 type devSimulateSettlementRequest struct {
@@ -47,9 +70,19 @@ func (h *WebhookHandler) processMidtransWebhook(
 	rawBody []byte,
 	req midtransWebhookPayload,
 ) (httpStatus int, message, errCode, finalStatus string) {
+	statusCodeRaw := string(req.StatusCode)
+	grossAmountRaw := string(req.GrossAmount)
+	sigValid := h.Midtrans.VerifySignature(req.OrderID, statusCodeRaw, grossAmountRaw, req.SignatureKey)
+	log.Printf("[midtrans-webhook] order_id=%q status_code=%q gross_amount=%q tx_status=%q payment_type=%q signature_valid=%t",
+		req.OrderID, statusCodeRaw, grossAmountRaw, req.TransactionStatus, req.PaymentType, sigValid)
+
 	// Wajib verifikasi SHA-512 secara constant-time (tidak pernah di-bypass)
-	if !h.Midtrans.VerifySignature(req.OrderID, req.StatusCode, req.GrossAmount, req.SignatureKey) {
+	if !sigValid {
 		return http.StatusUnauthorized, "Signature Midtrans tidak valid.", "INVALID_SIGNATURE", ""
+	}
+
+	if strings.HasPrefix(strings.TrimSpace(req.OrderID), "payment_notif_test_") {
+		return http.StatusOK, "Notifikasi uji dashboard Midtrans diterima.", "", "TEST_OK"
 	}
 
 	tx, err := h.Pool.Begin(ctx)
@@ -196,8 +229,8 @@ func (h *WebhookHandler) SimulateDevSettlement(w http.ResponseWriter, r *http.Re
 
 	payload := midtransWebhookPayload{
 		OrderID:           order.OrderCode,
-		StatusCode:        statusCode,
-		GrossAmount:       grossAmount,
+		StatusCode:        rawJSONString(statusCode),
+		GrossAmount:       rawJSONString(grossAmount),
 		SignatureKey:      sig,
 		TransactionID:     fmt.Sprintf("dev-snap-%s-%d", order.OrderCode, time.Now().UTC().UnixNano()),
 		PaymentType:       paymentType,
@@ -248,6 +281,13 @@ func (h *WebhookHandler) SyncOrderPayment(w http.ResponseWriter, r *http.Request
 	if !h.Midtrans.IsMockMode() && order.Status == "PENDING_PAYMENT" {
 		st, rawBody, err := h.Midtrans.GetTransactionStatus(ctx, order.OrderCode)
 		if err != nil {
+			// Midtrans Core API mengembalikan HTTP 404 bila pelanggan menutup Snap sebelum memilih metode bayar
+			if strings.Contains(err.Error(), "HTTP 404") {
+				log.Printf("[midtrans-sync] order=%s belum terdaftar di Midtrans (404), tetap PENDING_PAYMENT", order.OrderCode)
+				response.Success(w, http.StatusOK, "Menunggu penyelesaian pembayaran di Midtrans.", order)
+				return
+			}
+			log.Printf("[midtrans-sync] order=%s status error=%v", order.OrderCode, err)
 			response.Error(w, http.StatusBadGateway, "Gagal memeriksa status pembayaran ke Midtrans.", "MIDTRANS_STATUS_ERROR", nil)
 			return
 		}
@@ -266,8 +306,8 @@ func (h *WebhookHandler) SyncOrderPayment(w http.ResponseWriter, r *http.Request
 
 		payload := midtransWebhookPayload{
 			OrderID:           order.OrderCode,
-			StatusCode:        statusCode,
-			GrossAmount:       gross,
+			StatusCode:        rawJSONString(statusCode),
+			GrossAmount:       rawJSONString(gross),
 			SignatureKey:      sig,
 			TransactionID:     st.TransactionID,
 			PaymentType:       st.PaymentType,

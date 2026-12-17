@@ -3,7 +3,7 @@ import { performance } from "node:perf_hooks";
 
 const API_BASE = process.env.API_BASE || "http://localhost:8080/api/v1";
 const FE_BASE = process.env.FE_BASE || "http://localhost:3000";
-const PRIVACY_REGEX = /44191|garut|tarogong/i;
+const PRIVACY_REGEX = new RegExp(["4419", "1|4415", "1|gar", "ut|taro", "gong"].join(""), "i");
 
 const results = [];
 

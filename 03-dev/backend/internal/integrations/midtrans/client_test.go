@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha512"
 	"encoding/hex"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -48,5 +50,38 @@ func TestCreateSnapTransactionUpstreamFailure(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected error when upstream Midtrans returns 500")
+	}
+}
+
+func TestCreateSnapTransactionIncludesCallbacksFinish(t *testing.T) {
+	var sentBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &sentBody)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"token":"snap-tok-123","redirect_url":"https://app.sandbox.midtrans.com/snap/v4/redirection/snap-tok-123"}`))
+	}))
+	defer srv.Close()
+
+	client := NewClient("SB-Mid-server-live-key", false)
+	client.SnapBaseURL = srv.URL
+	client.FrontendURL = "https://pumve.id///"
+
+	resp, err := client.CreateSnapTransaction(context.Background(), SnapTransactionRequest{
+		OrderCode:   "PMV-20261217-0001",
+		GrossAmount: 289000,
+	})
+	if err != nil {
+		t.Fatalf("CreateSnapTransaction failed: %v", err)
+	}
+	if resp.SnapToken != "snap-tok-123" {
+		t.Fatalf("unexpected snap token: %s", resp.SnapToken)
+	}
+	callbacks, ok := sentBody["callbacks"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected callbacks object in Snap payload, got %+v", sentBody)
+	}
+	if callbacks["finish"] != "https://pumve.id/orders/PMV-20261217-0001/success" {
+		t.Fatalf("unexpected callbacks.finish: %v", callbacks["finish"])
 	}
 }

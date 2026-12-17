@@ -10,6 +10,7 @@ import {
   Flame,
   Image as ImageIcon,
   Menu,
+  Settings,
   ShieldAlert,
   Users,
   X,
@@ -20,7 +21,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { adminService } from "@/services/adminService";
 
 export interface AdminShellProps {
-  activeSection: "hero" | "products" | "drops" | "lookbook" | "orders" | "users";
+  activeSection: "hero" | "products" | "drops" | "lookbook" | "orders" | "users" | "settings";
   children: ReactNode;
 }
 
@@ -31,6 +32,7 @@ const NAV_ITEMS = [
   { key: "lookbook" as const, label: "Lookbook / Blog", href: "/admin/lookbook", icon: BookOpen },
   { key: "orders" as const, label: "Pesanan & Resi", href: "/admin/orders", icon: ClipboardList },
   { key: "users" as const, label: "Pelanggan", href: "/admin/users", icon: Users },
+  { key: "settings" as const, label: "Pengaturan", href: "/admin/settings", icon: Settings },
 ];
 
 export function AdminShell({ activeSection, children }: AdminShellProps) {

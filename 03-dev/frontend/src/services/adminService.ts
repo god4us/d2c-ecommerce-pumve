@@ -7,7 +7,7 @@ import {
   recomputeProductSoldOut,
   saveMockDb,
 } from "@/mocks/mockStore";
-import { SEED_CATEGORIES } from "@/mocks/seed";
+import { SEED_BITESHIP_AREAS, SEED_CATEGORIES } from "@/mocks/seed";
 import { ApiError } from "@/types/api";
 import type {
   AdminDashboardMetrics,
@@ -17,7 +17,10 @@ import type {
   AdminUpdateOrderStatusInput,
   AdminUserSummary,
   HeroBannerConfig,
+  ShippingSettings,
+  UpdateShippingSettingsInput,
 } from "@/types/admin";
+import type { BiteshipArea } from "@/types/address";
 import type { Category, EditorialBanner, Product, SizeChartTemplate } from "@/types/catalog";
 import type { DropCampaign } from "@/types/drop";
 import type { AdminLookbookPostInput, LookbookPost } from "@/types/lookbook";
@@ -549,5 +552,55 @@ export const adminService = {
       totalSpent: 0,
       hasGoogleAuth: false,
     }));
+  },
+
+  async getShippingSettings(): Promise<ShippingSettings> {
+    if (!USE_MOCK) {
+      const res = await httpRequest<ShippingSettings>("/admin/settings/shipping", {
+        method: "GET",
+      });
+      return res.data;
+    }
+    await delayMock(60);
+    assertMockAdmin();
+    return {
+      originLabel: "Kebayoran Baru, Jakarta Selatan",
+      originAreaId: "IDNP6JKT12110",
+      originPostalCode: "12110",
+    };
+  },
+
+  async updateShippingSettings(input: UpdateShippingSettingsInput): Promise<ShippingSettings> {
+    if (!USE_MOCK) {
+      const res = await httpRequest<ShippingSettings>("/admin/settings/shipping", {
+        method: "PATCH",
+        body: input,
+      });
+      return res.data;
+    }
+    await delayMock(80);
+    assertMockAdmin();
+    return input;
+  },
+
+  async searchAdminShippingAreas(query: string): Promise<BiteshipArea[]> {
+    if (!USE_MOCK) {
+      const res = await httpRequest<BiteshipArea[]>(
+        `/admin/settings/shipping/areas?q=${encodeURIComponent(query)}`,
+        { method: "GET" }
+      );
+      return res.data;
+    }
+    await delayMock(60);
+    assertMockAdmin();
+    const ql = query.trim().toLowerCase();
+    if (!ql) return SEED_BITESHIP_AREAS;
+    return SEED_BITESHIP_AREAS.filter(
+      (a) =>
+        a.name.toLowerCase().includes(ql) ||
+        a.cityName.toLowerCase().includes(ql) ||
+        a.districtName.toLowerCase().includes(ql) ||
+        a.postalCode.includes(ql)
+    );
   },
 };

@@ -16,6 +16,7 @@ import { useCart } from "@/contexts/CartContext";
 import { useOverlay } from "@/contexts/OverlayContext";
 import { formatIDR } from "@/lib/format";
 import { catalogService } from "@/services/catalogService";
+import { ApiError } from "@/types/api";
 import type { Product, SizeCode } from "@/types/catalog";
 
 export default function ProductDetailPage() {
@@ -29,6 +30,7 @@ export default function ProductDetailPage() {
   const [product, setProduct] = useState<Product | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedSize, setSelectedSize] = useState<SizeCode | null>(null);
@@ -39,15 +41,31 @@ export default function ProductDetailPage() {
 
   const loadProduct = useCallback(async () => {
     if (!slug) return;
+    setIsLoading(true);
+    setError("");
+    setErrorStatus(null);
     try {
       const res = await catalogService.getProductBySlug(slug);
-      setProduct(res);
-      const firstInStock = res.variants.find((v) => v.stockQty > 0);
+      const safeImages = Array.isArray(res.images) ? res.images : [];
+      const safeVariants = Array.isArray(res.variants) ? res.variants : [];
+      setProduct({
+        ...res,
+        images: safeImages,
+        variants: safeVariants,
+        sizeChart: Array.isArray(res.sizeChart) ? res.sizeChart : [],
+      });
+      const firstInStock = safeVariants.find((v) => v.stockQty > 0);
       setSelectedSize(firstInStock?.size ?? null);
       setQuantity(1);
       setActiveImageIdx(0);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Produk tidak ditemukan.");
+      if (err instanceof ApiError) {
+        setErrorStatus(err.status);
+        setError(err.message);
+      } else {
+        setErrorStatus(500);
+        setError("Terjadi kendala saat memuat detail produk. Silakan coba lagi.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -55,8 +73,6 @@ export default function ProductDetailPage() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      setIsLoading(true);
-      setError("");
       void loadProduct();
     }, 0);
     return () => clearTimeout(t);
@@ -103,17 +119,44 @@ export default function ProductDetailPage() {
             <div className="h-96 animate-pulse bg-[var(--color-surface-muted)] md:col-span-5" />
           </div>
         ) : error || !product ? (
-          <div className="border border-[var(--color-hairline)] bg-[var(--color-surface)] p-10 text-center">
-            <p className="font-mono text-xs uppercase text-[var(--color-danger-fg)]">Artikel Tidak Tersedia</p>
-            <h1 className="font-display-section mt-2 text-[var(--color-ink)]">
-              {error || "Artikel tidak ditemukan."}
-            </h1>
-            <div className="mt-5 flex justify-center gap-3">
-              <Link href="/catalog">
-                <Button variant="primary">KEMBALI KE KATALOG</Button>
-              </Link>
+          errorStatus === 404 ? (
+            <div className="border border-[var(--color-hairline)] bg-[var(--color-surface)] p-10 text-center">
+              <p className="font-mono text-xs uppercase text-[var(--color-danger-fg)]">
+                Artikel Tidak Tersedia
+              </p>
+              <h1 className="font-display-section mt-2 text-[var(--color-ink)]">
+                Produk tidak ditemukan atau sudah diarsipkan.
+              </h1>
+              <p className="mt-2 text-sm text-[var(--color-ink-secondary)]">
+                {error || "Silakan jelajahi artikel terbaru kami di halaman katalog."}
+              </p>
+              <div className="mt-5 flex justify-center gap-3">
+                <Link href="/catalog">
+                  <Button variant="primary">KEMBALI KE KATALOG</Button>
+                </Link>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="border border-[var(--color-hairline)] bg-[var(--color-surface)] p-10 text-center">
+              <p className="font-mono text-xs uppercase text-[var(--color-danger-fg)]">
+                Gagal Memuat Produk
+              </p>
+              <h1 className="font-display-section mt-2 text-[var(--color-ink)]">
+                Koneksi ke server sedang terganggu.
+              </h1>
+              <p className="mt-2 text-sm text-[var(--color-ink-secondary)]">
+                {error || "Silakan coba muat ulang halaman ini beberapa saat lagi."}
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-3">
+                <Button type="button" variant="primary" onClick={() => void loadProduct()}>
+                  COBA LAGI
+                </Button>
+                <Link href="/catalog">
+                  <Button variant="outline">KEMBALI KE KATALOG</Button>
+                </Link>
+              </div>
+            </div>
+          )
         ) : (
           <>
             {/* Breadcrumb */}
@@ -414,11 +457,12 @@ export default function ProductDetailPage() {
                       </button>
                       {openAccordion === "spec" ? (
                         <div className="pb-3 text-xs leading-relaxed text-[var(--color-ink-secondary)] space-y-1">
-                          <p>{product.materialInfo}</p>
+                          <p>{product.materialInfo || "Material pilihan studio PUMVE."}</p>
                           <p className="tabular-nums">Berat pengiriman: {product.weightGram} gram.</p>
                           {selectedVariant ? (
                             <p className="font-mono text-[var(--color-ink-muted)]">
-                              SKU: {selectedVariant.skuCode} • Warna: {selectedVariant.colorName}
+                              Kode Varian: {selectedVariant.skuCode} • Warna:{" "}
+                              {selectedVariant.colorName}
                             </p>
                           ) : null}
                         </div>

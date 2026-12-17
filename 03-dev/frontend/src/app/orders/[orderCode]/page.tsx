@@ -13,6 +13,7 @@ import { BiteshipTrackingStepper } from "@/components/order/BiteshipTrackingStep
 import { OrderStatusBadge } from "@/components/order/OrderStatusBadge";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCart } from "@/contexts/CartContext";
 import { useOverlay } from "@/contexts/OverlayContext";
 import { formatCountdown, formatDateWIB, formatIDR } from "@/lib/format";
 import { buildWhatsAppCsUrl } from "@/lib/whatsapp";
@@ -26,6 +27,7 @@ export default function OrderDetailPage() {
   const orderCode = typeof params?.orderCode === "string" ? params.orderCode : "";
 
   const { isAuthenticated, isAdmin, isLoading: authLoading } = useAuth();
+  const { refreshPendingOrder } = useCart();
   const { openOverlay } = useOverlay();
 
   const [order, setOrder] = useState<Order | null>(null);
@@ -118,6 +120,10 @@ export default function OrderDetailPage() {
     try {
       const updated = await orderService.syncPaymentStatus(order.orderCode);
       setOrder(updated);
+      await refreshPendingOrder();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("pumve:order-updated", { detail: updated }));
+      }
       if (updated.status === "PAID") {
         router.push(`/orders/${encodeURIComponent(order.orderCode)}/success`);
       }
@@ -278,7 +284,7 @@ export default function OrderDetailPage() {
                             {item.productName}
                           </Link>
                           <p className="mt-0.5 font-mono text-xs text-[var(--color-ink-muted)]">
-                            Size {item.size} • SKU {item.skuCode}
+                            Ukuran {item.size} • Kode Varian {item.skuCode}
                           </p>
                         </div>
                         <div className="flex items-center justify-between text-xs tabular-nums">

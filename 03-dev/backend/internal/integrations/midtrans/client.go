@@ -19,6 +19,7 @@ import (
 type Client struct {
 	ServerKey    string
 	IsProduction bool
+	FrontendURL  string
 	SnapBaseURL  string
 	CoreBaseURL  string
 	HTTPClient   *http.Client
@@ -40,6 +41,7 @@ type SnapItem struct {
 type SnapTransactionRequest struct {
 	OrderCode       string
 	GrossAmount     int64
+	FinishURL       string
 	CustomerDetails SnapCustomer
 	Items           []SnapItem
 }
@@ -92,6 +94,16 @@ func (c *Client) CreateSnapTransaction(ctx context.Context, req SnapTransactionR
 		},
 		"customer_details": req.CustomerDetails,
 		"item_details":     req.Items,
+	}
+	finishURL := strings.TrimSpace(req.FinishURL)
+	if finishURL == "" && strings.TrimSpace(c.FrontendURL) != "" {
+		feBase := strings.TrimRight(strings.TrimSpace(c.FrontendURL), "/")
+		finishURL = fmt.Sprintf("%s/orders/%s/success", feBase, url.PathEscape(req.OrderCode))
+	}
+	if finishURL != "" {
+		payload["callbacks"] = map[string]string{
+			"finish": finishURL,
+		}
 	}
 	rawBody, err := json.Marshal(payload)
 	if err != nil {

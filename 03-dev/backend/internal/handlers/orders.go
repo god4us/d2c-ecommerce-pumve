@@ -358,8 +358,22 @@ func (h *OrderHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	originAreaID, originPostalCode, originErr := ResolveShippingOrigin(ctx, h.Pool, h.Biteship)
+	if originErr != nil {
+		if errors.Is(originErr, errOriginNotConfigured) {
+			response.Error(w, http.StatusUnprocessableEntity, "Lokasi asal pengiriman toko belum dikonfigurasi.", "ORIGIN_NOT_CONFIGURED", map[string]string{
+				"origin": "Atur lokasi asal pengiriman melalui Panel Admin terlebih dahulu.",
+			})
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "Gagal memuat konfigurasi asal pengiriman.", "INTERNAL_ERROR", nil)
+		return
+	}
+
 	// 3. Validasi tarif ongkir Biteship untuk kurir yang dipilih
 	rates, err := h.Biteship.GetRates(ctx, biteship.RatesRequest{
+		OriginAreaID:          originAreaID,
+		OriginPostalCode:      originPostalCode,
 		DestinationAreaID:     addr.BiteshipAreaID,
 		DestinationPostalCode: addr.PostalCode,
 		DestinationCity:       addr.CityName,

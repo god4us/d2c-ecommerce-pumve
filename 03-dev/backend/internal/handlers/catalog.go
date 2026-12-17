@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -47,7 +48,7 @@ func hydrateProducts(ctx context.Context, pool *pgxpool.Pool, products []models.
 	}
 
 	imgRows, err := pool.Query(ctx, `
-		SELECT id::text, product_id::text, image_url, alt_text, is_primary, sort_order
+		SELECT id::text, product_id::text, image_url, COALESCE(alt_text, ''), is_primary, sort_order
 		FROM product_images
 		WHERE product_id::text = ANY($1)
 		ORDER BY is_primary DESC, sort_order ASC
@@ -68,7 +69,7 @@ func hydrateProducts(ctx context.Context, pool *pgxpool.Pool, products []models.
 	}
 
 	varRows, err := pool.Query(ctx, `
-		SELECT id::text, product_id::text, sku_code, size, color_name, price_override, stock_qty
+		SELECT id::text, product_id::text, COALESCE(sku_code, ''), COALESCE(size, ''), COALESCE(color_name, ''), price_override, stock_qty
 		FROM product_variants
 		WHERE product_id::text = ANY($1)
 		ORDER BY CASE size WHEN 'S' THEN 1 WHEN 'M' THEN 2 WHEN 'L' THEN 3 WHEN 'XL' THEN 4 ELSE 5 END
@@ -111,7 +112,7 @@ func hydrateProducts(ctx context.Context, pool *pgxpool.Pool, products []models.
 			tmplIDs = append(tmplIDs, tid)
 		}
 		tmplRows, err := pool.Query(ctx, `
-			SELECT id::text, name, notes, columns_json, rows_json, created_at, updated_at
+			SELECT id::text, name, COALESCE(notes, ''), COALESCE(columns_json, '[]'::jsonb), COALESCE(rows_json, '[]'::jsonb), created_at, updated_at
 			FROM size_chart_templates
 			WHERE id::text = ANY($1)
 		`, tmplIDs)
@@ -194,13 +195,13 @@ func buildDropDetailPayload(ctx context.Context, pool *pgxpool.Pool, camp models
 	}
 
 	rows, err := pool.Query(ctx, `
-		SELECT p.id::text, p.category_id::text, c.name, c.slug, p.name, p.slug,
-		       p.description, p.gender, COALESCE(p.cutting_type, ''), p.material_info,
-		       p.size_chart_json, p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
+		SELECT p.id::text, COALESCE(p.category_id::text, ''), COALESCE(c.name, ''), COALESCE(c.slug, ''), p.name, p.slug,
+		       COALESCE(p.description, ''), p.gender, COALESCE(p.cutting_type, ''), COALESCE(p.material_info, ''),
+		       COALESCE(p.size_chart_json, '[]'::jsonb), p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
 		       TRUE AS is_first_drop_eligible, p.created_at
 		FROM drop_campaign_products dcp
 		JOIN products p ON p.id = dcp.product_id
-		JOIN categories c ON c.id = p.category_id
+		LEFT JOIN categories c ON c.id = p.category_id
 		WHERE dcp.drop_campaign_id = $1 AND p.is_active = TRUE
 		ORDER BY p.created_at DESC
 	`, camp.ID)
@@ -315,9 +316,9 @@ func (h *CatalogHandler) GetHome(w http.ResponseWriter, r *http.Request) {
 	}
 
 	prodRows, err := h.Pool.Query(ctx, `
-		SELECT p.id::text, p.category_id::text, c.name, c.slug, p.name, p.slug,
-		       p.description, p.gender, COALESCE(p.cutting_type, ''), p.material_info,
-		       p.size_chart_json, p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
+		SELECT p.id::text, COALESCE(p.category_id::text, ''), COALESCE(c.name, ''), COALESCE(c.slug, ''), p.name, p.slug,
+		       COALESCE(p.description, ''), p.gender, COALESCE(p.cutting_type, ''), COALESCE(p.material_info, ''),
+		       COALESCE(p.size_chart_json, '[]'::jsonb), p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
 		       EXISTS(
 		         SELECT 1 FROM drop_campaign_products dcp
 		         JOIN drop_campaigns dc ON dc.id = dcp.drop_campaign_id
@@ -325,7 +326,7 @@ func (h *CatalogHandler) GetHome(w http.ResponseWriter, r *http.Request) {
 		       ) AS is_first_drop_eligible,
 		       p.created_at
 		FROM products p
-		JOIN categories c ON c.id = p.category_id
+		LEFT JOIN categories c ON c.id = p.category_id
 		WHERE p.is_active = TRUE
 		ORDER BY p.created_at DESC
 		LIMIT 4
@@ -464,7 +465,7 @@ func (h *CatalogHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	whereSQL := strings.Join(whereClauses, " AND ")
 
 	var totalItems int
-	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM products p JOIN categories c ON c.id = p.category_id WHERE %s`, whereSQL)
+	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE %s`, whereSQL)
 	if err := h.Pool.QueryRow(ctx, countQuery, args...).Scan(&totalItems); err != nil {
 		response.Error(w, http.StatusInternalServerError, "Gagal menghitung produk.", "INTERNAL_ERROR", nil)
 		return
@@ -490,9 +491,9 @@ func (h *CatalogHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	}
 
 	listQuery := fmt.Sprintf(`
-		SELECT p.id::text, p.category_id::text, c.name, c.slug, p.name, p.slug,
-		       p.description, p.gender, COALESCE(p.cutting_type, ''), p.material_info,
-		       p.size_chart_json, p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
+		SELECT p.id::text, COALESCE(p.category_id::text, ''), COALESCE(c.name, ''), COALESCE(c.slug, ''), p.name, p.slug,
+		       COALESCE(p.description, ''), p.gender, COALESCE(p.cutting_type, ''), COALESCE(p.material_info, ''),
+		       COALESCE(p.size_chart_json, '[]'::jsonb), p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
 		       EXISTS(
 		         SELECT 1 FROM drop_campaign_products dcp
 		         JOIN drop_campaigns dc ON dc.id = dcp.drop_campaign_id
@@ -500,7 +501,7 @@ func (h *CatalogHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 		       ) AS is_first_drop_eligible,
 		       p.created_at
 		FROM products p
-		JOIN categories c ON c.id = p.category_id
+		LEFT JOIN categories c ON c.id = p.category_id
 		WHERE %s
 		ORDER BY %s
 		LIMIT $%d OFFSET $%d
@@ -547,14 +548,18 @@ func (h *CatalogHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 
 func (h *CatalogHandler) GetProductBySlug(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	slug := chi.URLParam(r, "slug")
+	rawSlug := chi.URLParam(r, "slug")
+	if unescaped, uErr := url.PathUnescape(rawSlug); uErr == nil {
+		rawSlug = unescaped
+	}
+	slug := strings.TrimSpace(rawSlug)
 
 	var p models.Product
 	var chartRaw []byte
 	err := h.Pool.QueryRow(ctx, `
-		SELECT p.id::text, p.category_id::text, c.name, c.slug, p.name, p.slug,
-		       p.description, p.gender, COALESCE(p.cutting_type, ''), p.material_info,
-		       p.size_chart_json, p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
+		SELECT p.id::text, COALESCE(p.category_id::text, ''), COALESCE(c.name, ''), COALESCE(c.slug, ''), p.name, p.slug,
+		       COALESCE(p.description, ''), p.gender, COALESCE(p.cutting_type, ''), COALESCE(p.material_info, ''),
+		       COALESCE(p.size_chart_json, '[]'::jsonb), p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
 		       EXISTS(
 		         SELECT 1 FROM drop_campaign_products dcp
 		         JOIN drop_campaigns dc ON dc.id = dcp.drop_campaign_id
@@ -562,8 +567,9 @@ func (h *CatalogHandler) GetProductBySlug(w http.ResponseWriter, r *http.Request
 		       ) AS is_first_drop_eligible,
 		       p.created_at
 		FROM products p
-		JOIN categories c ON c.id = p.category_id
-		WHERE p.slug = $1 AND p.is_active = TRUE
+		LEFT JOIN categories c ON c.id = p.category_id
+		WHERE LOWER(TRIM(p.slug)) = LOWER($1) AND p.is_active = TRUE
+		LIMIT 1
 	`, slug).Scan(
 		&p.ID, &p.CategoryID, &p.CategoryName, &p.CategorySlug, &p.Name, &p.Slug,
 		&p.Description, &p.Gender, &p.CuttingType, &p.MaterialInfo,

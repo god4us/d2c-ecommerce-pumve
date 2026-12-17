@@ -9,6 +9,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { OrderStatusBadge } from "@/components/order/OrderStatusBadge";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCart } from "@/contexts/CartContext";
 import { formatIDR } from "@/lib/format";
 import { orderService } from "@/services/orderService";
 import { ApiError } from "@/types/api";
@@ -20,6 +21,7 @@ export default function OrderSuccessPage() {
   const orderCode = typeof params?.orderCode === "string" ? params.orderCode : "";
 
   const { isAuthenticated, isAdmin, isLoading: authLoading } = useAuth();
+  const { refreshPendingOrder } = useCart();
   const [order, setOrder] = useState<Order | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -39,30 +41,41 @@ export default function OrderSuccessPage() {
   useEffect(() => {
     if (!isAuthenticated || isAdmin || !orderCode) return;
     let active = true;
-    const t = setTimeout(() => {
+    const loadAndSync = async () => {
       setIsLoading(true);
-      void orderService
-        .getOrderByCode(orderCode)
-        .then((res) => {
-          if (active) setOrder(res);
-        })
-        .catch((err) => {
-          if (!active) return;
-          if (err instanceof ApiError && err.status === 403) {
-            router.replace("/forbidden");
-            return;
+      try {
+        let res = await orderService.getOrderByCode(orderCode);
+        if (res.status === "PENDING_PAYMENT") {
+          try {
+            res = await orderService.syncPaymentStatus(orderCode);
+            await refreshPendingOrder();
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("pumve:order-updated", { detail: res }));
+            }
+          } catch {
+            // Abaikan bila status belum tersedia di Midtrans; tampilkan data terbaru
           }
-          setNotFound(true);
-        })
-        .finally(() => {
-          if (active) setIsLoading(false);
-        });
+        }
+        if (active) setOrder(res);
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 403) {
+          router.replace("/forbidden");
+          return;
+        }
+        setNotFound(true);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    const t = setTimeout(() => {
+      void loadAndSync();
     }, 0);
     return () => {
       active = false;
       clearTimeout(t);
     };
-  }, [isAdmin, isAuthenticated, orderCode, router]);
+  }, [isAdmin, isAuthenticated, orderCode, refreshPendingOrder, router]);
 
   const handleCopy = async () => {
     if (!order) return;

@@ -32,6 +32,8 @@ type RateItem struct {
 }
 
 type RatesRequest struct {
+	OriginAreaID          string
+	OriginPostalCode      string
 	DestinationAreaID     string
 	DestinationPostalCode string
 	DestinationCity       string
@@ -40,9 +42,6 @@ type RatesRequest struct {
 }
 
 func NewClient(apiKey, originAreaID, originPostalCode string) *Client {
-	if strings.TrimSpace(originPostalCode) == "" {
-		originPostalCode = "44191"
-	}
 	return &Client{
 		APIKey:           strings.TrimSpace(apiKey),
 		OriginAreaID:     strings.TrimSpace(originAreaID),
@@ -61,9 +60,9 @@ func simulatorAreas() []models.BiteshipArea {
 		id, province, city, district, postal, label string
 	}{
 		{
-			id: "IDNP6JBR44191", province: "Jawa Barat", city: "Garut",
-			district: "Tarogong Kidul", postal: "44191",
-			label: "Tarogong Kidul, Garut, Jawa Barat 44191",
+			id: "IDNP6JKT12110", province: "DKI Jakarta", city: "Jakarta Selatan",
+			district: "Kebayoran Baru", postal: "12110",
+			label: "Kebayoran Baru, Jakarta Selatan, DKI Jakarta 12110",
 		},
 		{
 			id: "IDNP6JBR40115", province: "Jawa Barat", city: "Bandung",
@@ -195,19 +194,28 @@ func (c *Client) GetRates(ctx context.Context, req RatesRequest) ([]models.Shipp
 		kg = 1
 	}
 
+	originAreaID := strings.TrimSpace(req.OriginAreaID)
+	if originAreaID == "" {
+		originAreaID = c.OriginAreaID
+	}
+	originPostalCode := strings.TrimSpace(req.OriginPostalCode)
+	if originPostalCode == "" {
+		originPostalCode = c.OriginPostalCode
+	}
+
 	if c.IsMockMode() {
-		return c.simulateRates(req, kg), nil
+		return c.simulateRates(req, originPostalCode, kg), nil
 	}
 
 	payload := map[string]any{
 		"couriers": "jne,sicepat,jnt,anteraja",
 		"items":    req.Items,
 	}
-	if c.OriginAreaID != "" && !strings.HasPrefix(c.OriginAreaID, "replace-") {
-		payload["origin_area_id"] = c.OriginAreaID
+	if originAreaID != "" && !strings.HasPrefix(originAreaID, "replace-") {
+		payload["origin_area_id"] = originAreaID
 	}
-	if c.OriginPostalCode != "" {
-		payload["origin_postal_code"] = c.OriginPostalCode
+	if originPostalCode != "" {
+		payload["origin_postal_code"] = originPostalCode
 	}
 	if req.DestinationAreaID != "" {
 		payload["destination_area_id"] = req.DestinationAreaID
@@ -277,14 +285,14 @@ func (c *Client) GetRates(ctx context.Context, req RatesRequest) ([]models.Shipp
 	return rates, nil
 }
 
-func (c *Client) simulateRates(req RatesRequest, kg int64) []models.ShippingRate {
+func (c *Client) simulateRates(req RatesRequest, originPostalCode string, kg int64) []models.ShippingRate {
 	cityLower := strings.ToLower(req.DestinationCity)
 	postal := strings.TrimSpace(req.DestinationPostalCode)
 
 	zoneFactor := 1.0
 	regETD := "2-3 hari"
 	switch {
-	case postal == c.OriginPostalCode || strings.Contains(cityLower, "garut"):
+	case originPostalCode != "" && postal == originPostalCode:
 		zoneFactor = 0.75
 		regETD = "1-2 hari"
 	case strings.Contains(cityLower, "bandung"):

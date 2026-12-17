@@ -15,7 +15,7 @@
 | **Q1 Functional & SSR E2E** | [q1_functional_e2e.mjs](file:///C:/Users/RIFKYFRDS/Documents/3.%20PRJ/pumve/04-qa-testing/scripts/q1_functional_e2e.mjs) | **`23 / 23 PASS`** (`TC-007`–`TC-029`, `0` failed) | **PASS** |
 | **Q1 UI, Responsive & CSP Browser Audit** | [q1_ui_responsive_audit.mjs](file:///C:/Users/RIFKYFRDS/Documents/3.%20PRJ/pumve/04-qa-testing/scripts/q1_ui_responsive_audit.mjs) | **`48 / 48 PASS`** (`375px`–`1440px` × `12` halaman): `overflowFailures = 0`, `brokenImgFailures = 0`, `fontBelow12Pages = []`, `consoleErrorFailures = 0`, `TC-043` & `TC-044` `PASS` | **PASS** |
 | **Q2 Read Load (50 VUs) & Concurrency** | [q2_load_concurrency_runner.mjs](file:///C:/Users/RIFKYFRDS/Documents/3.%20PRJ/pumve/04-qa-testing/scripts/q2_load_concurrency_runner.mjs) | **`6 / 6 PASS`**: `3.000` req read load `2211.8 req/s`, `errorRate = 0%`, Aggregate **`p95 = 44.04ms`** (`max endpoint p95 = 131.64ms < 300ms`); **`0` overselling**, **`0` duplicate orders** pada Scenario 3 (`201: 1`, `422 CART_EMPTY: 4`, `23ms`) | **PASS** |
-| **Q3 OWASP Top 10 & Sender Privacy** | [q3_security_owasp_audit.mjs](file:///C:/Users/RIFKYFRDS/Documents/3.%20PRJ/pumve/04-qa-testing/scripts/q3_security_owasp_audit.mjs) | **`19 / 19 PASS` (`100%`)**: `SEC-014` brute-force login `429` (`5/15`), `SEC-018` security headers PASS di API, `/uploads/*`, & Frontend `:3000`, `SEC-019` `APP_ENV=production` PASS, **`0` hits** (`44191`/`garut`/`tarogong`) | **PASS** |
+| **Q3 OWASP Top 10 & Sender Privacy** | [q3_security_owasp_audit.mjs](file:///C:/Users/RIFKYFRDS/Documents/3.%20PRJ/pumve/04-qa-testing/scripts/q3_security_owasp_audit.mjs) | **`19 / 19 PASS` (`100%`)**: `SEC-014` brute-force login `429` (`5/15`), `SEC-018` security headers PASS di API, `/uploads/*`, & Frontend `:3000`, `SEC-019` `APP_ENV=production` PASS, **`0` hits** kebocoran asal pengiriman | **PASS** |
 
 ---
 
@@ -44,7 +44,7 @@
 | **`FR-012`** | Panel Admin: manajemen produk, kategori, size chart, drop campaign, hero beranda, lookbook, user list, & resi pengiriman | `TC-024`, `TC-027`–`TC-029`, `Q1 UI` (`48/48`) | **PASS** |
 | **`FR-013`** | First-Drop kuota terbatas `50%` (3 tercepat), countdown server-time, reject `403 DROP_NOT_LAUNCHED` bila `UPCOMING`, 1 klaim/user | `TC-012`, `TC-021`, `Q2 Scenario 2 & 3`, `SEC-010` | **PASS** |
 | **`NFR-001` – `NFR-002`** | Performance (`p95 < 300ms` @ 50 VUs) & Concurrency Integrity (`0` overselling, `0` duplicate order) | `Q2 Scenario 1` (`p95 = 44.04ms`, `0%` error), `Scenarios 2–6` (`6/6 PASS`) | **PASS** |
-| **`NFR-003`** | Keamanan OWASP Top 10, upload MIME sniffing guard, CORS whitelist, security headers, privasi pengirim (`0` hit `44191`/`garut`/`tarogong`) | `Q3 Suite` **`19/19 PASS`**, `FE_PRIVACY_HITS = 0`, `TC-009`/`TC-020`/`TC-025`/`SEC-007` | **PASS** |
+| **`NFR-003`** | Keamanan OWASP Top 10, upload MIME sniffing guard, CORS whitelist, security headers, privasi pengirim (`0` hit kebocoran origin) | `Q3 Suite` **`19/19 PASS`**, `FE_PRIVACY_HITS = 0`, `TC-009`/`TC-020`/`TC-025`/`SEC-007` | **PASS** |
 | **`NFR-004`** | Responsif 4 viewport tanpa overflow (`0` > viewport) & lantai tipografi minimum `>= 12px` | `Q1 UI` **`48/48 PASS`**, `SMALL_FONT_HITS = 0`, `fontBelow12Pages = []` | **PASS** |
 | **`NFR-005` – `NFR-006`** | Zero error JS/hydration/CSP, Service Layer terpusat (`DIRECT_FETCH_COUNT = 0`), mode live `NEXT_PUBLIC_USE_MOCK=false` | `consoleErrorFailures = 0`, `DIRECT_FETCH_COUNT = 0`, `npm run lint` & `build` `0` errors | **PASS** |
 | **Acuan `v3.1-D5.3` & Non-Goals v1** | Strict Admin Preview Lock (`403`), Lookbook `?q=` search, single campaign visual + `/admin/hero`, bebas fitur non-goals v1 (wishlist, kupon bebas, multi-warehouse, COD, review) | `TC-027`, `TC-043`, `TC-013`, audit statis & database (`8` produk seed, `orders=0`) | **PASS** |
@@ -61,7 +61,7 @@ Sebelum melakukan deployment ke lingkungan produksi, pastikan seluruh variabel l
 | Backend Go | `JWT_SECRET` | Ganti ke string acak kriptografis unik minimal 64 byte |
 | Backend Go | `DATABASE_URL` | Connection string PostgreSQL produksi dengan `sslmode=require` (atau `verify-full`) |
 | Backend Go | `MIDTRANS_SERVER_KEY` & `MIDTRANS_IS_PRODUCTION` | Key asli Midtrans Merchant produksi & `MIDTRANS_IS_PRODUCTION=true` |
-| Backend Go | `BITESHIP_API_KEY` | API key Biteship produksi (tetap jaga `BITESHIP_ORIGIN_AREA_ID` & `44191` privat internal backend) |
+| Backend Go | `BITESHIP_API_KEY` | API key Biteship produksi (tetap jaga `BITESHIP_ORIGIN_AREA_ID` & origin di `/admin/settings` privat internal backend) |
 | Backend Go | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Kredensial SMTP transaksional resmi agar email reset password & konfirmasi bayar terkirim nyata |
 | Backend Go | `GOOGLE_CLIENT_ID` | Client ID OAuth 2.0 Web produksi dari Google Cloud Console |
 | Backend Go | `CORS_ALLOWED_ORIGINS`, `APP_BASE_URL`, `FRONTEND_URL` | Origin HTTPS domain produksi resmi (`https://...`), hindari `*` atau `localhost` |

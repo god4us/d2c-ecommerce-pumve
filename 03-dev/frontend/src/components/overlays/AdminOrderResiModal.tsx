@@ -122,7 +122,7 @@ function AdminOrderResiForm({
           setTrackingNumber(e.target.value);
           if (trackingError) setTrackingError("");
         }}
-        placeholder="cth: JP8829104412"
+        placeholder="Nomor resi pengiriman kurir"
         error={trackingError}
         className="font-mono uppercase"
       />

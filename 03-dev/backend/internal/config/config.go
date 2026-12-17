@@ -35,23 +35,28 @@ type Config struct {
 	ExpireWorkerIntervalSeconds int
 }
 
+func cleanEnv(key string) string {
+	v := strings.TrimSpace(os.Getenv(key))
+	return strings.TrimSpace(strings.Trim(v, `"'`))
+}
+
 func Load() Config {
 	_ = godotenv.Load()
 
-	port := strings.TrimSpace(os.Getenv("PORT"))
+	port := cleanEnv("PORT")
 	if port == "" {
-		port = strings.TrimSpace(os.Getenv("APP_PORT"))
+		port = cleanEnv("APP_PORT")
 	}
 	if port == "" {
 		port = "8080"
 	}
 
-	appBaseURL := strings.TrimRight(strings.TrimSpace(os.Getenv("APP_BASE_URL")), "/")
+	appBaseURL := strings.TrimRight(cleanEnv("APP_BASE_URL"), "/")
 	if appBaseURL == "" {
 		appBaseURL = "http://localhost:" + port
 	}
 
-	frontendURL := strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_URL")), "/")
+	frontendURL := strings.TrimRight(cleanEnv("FRONTEND_URL"), "/")
 	if frontendURL == "" {
 		frontendURL = "http://localhost:3000"
 	}
@@ -72,9 +77,9 @@ func Load() Config {
 		}
 	}
 
-	supabaseURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SUPABASE_URL")), "/")
-	supabaseKey := strings.TrimSpace(os.Getenv("SUPABASE_SERVICE_ROLE_KEY"))
-	supabaseBucket := strings.TrimSpace(os.Getenv("SUPABASE_STORAGE_BUCKET"))
+	supabaseURL := strings.TrimRight(cleanEnv("SUPABASE_URL"), "/")
+	supabaseKey := cleanEnv("SUPABASE_SERVICE_ROLE_KEY")
+	supabaseBucket := strings.Trim(cleanEnv("SUPABASE_STORAGE_BUCKET"), "/")
 	if supabaseBucket == "" {
 		supabaseBucket = "pumve-uploads"
 	}
@@ -96,10 +101,7 @@ func Load() Config {
 		}
 	}
 
-	postal := strings.TrimSpace(os.Getenv("BITESHIP_ORIGIN_POSTAL_CODE"))
-	if postal == "" {
-		postal = "44191"
-	}
+	postal := cleanEnv("BITESHIP_ORIGIN_POSTAL_CODE")
 
 	midtransKey := strings.TrimSpace(os.Getenv("MIDTRANS_SERVER_KEY"))
 	if midtransKey == "" {

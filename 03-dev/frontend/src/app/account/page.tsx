@@ -56,7 +56,10 @@ export default function AccountOrdersPage() {
   const filtered = orders.filter((o) => {
     if (statusFilter !== "ALL" && o.status !== statusFilter) return false;
     if (searchCode.trim()) {
-      return o.orderCode.toLowerCase().includes(searchCode.trim().toLowerCase());
+      const q = searchCode.trim().toLowerCase();
+      const matchCode = o.orderCode.toLowerCase().includes(q);
+      const matchProduct = o.items.some((item) => item.productName.toLowerCase().includes(q));
+      return matchCode || matchProduct;
     }
     return true;
   });
@@ -95,8 +98,8 @@ export default function AccountOrdersPage() {
               type="search"
               value={searchCode}
               onChange={(e) => setSearchCode(e.target.value)}
-              placeholder="Cari orderCode (PMV-...)"
-              className="h-10 w-full rounded-[4px] border border-[var(--color-control-border)] bg-[var(--color-surface)] pl-9 pr-3 font-mono text-xs text-[var(--color-ink)]"
+              placeholder="Cari nomor pesanan atau nama produk..."
+              className="h-10 w-full rounded-[4px] border border-[var(--color-control-border)] bg-[var(--color-surface)] pl-9 pr-3 text-xs text-[var(--color-ink)]"
             />
           </div>
         </div>

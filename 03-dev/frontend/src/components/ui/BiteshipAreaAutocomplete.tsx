@@ -13,7 +13,7 @@ export interface BiteshipAreaAutocompleteProps {
 }
 
 export function BiteshipAreaAutocomplete({
-  label = "Kecamatan / Kota / Kode Pos (Biteship)",
+  label = "Kecamatan / Kota / Kode Pos",
   valueText = "",
   error,
   onSelect,
@@ -54,7 +54,7 @@ export function BiteshipAreaAutocomplete({
             setQuery(e.target.value);
             setIsOpen(true);
           }}
-          placeholder="Cari kecamatan atau kode pos (cth: 12110)"
+          placeholder="Ketik nama kecamatan, kota, atau kode pos..."
           aria-invalid={Boolean(error)}
           className={`h-11 w-full rounded-[4px] border bg-[var(--color-surface)] pl-10 pr-3.5 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:outline-none ${
             error

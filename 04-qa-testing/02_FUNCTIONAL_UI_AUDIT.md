@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Tanggal Audit** | 16–17 Desember 2026 |
 | **Baseline Build** | `v3.1-D5.3` (`NEXT_PUBLIC_USE_MOCK=false`, Go API + PostgreSQL 17 `pumve_db`) |
-| **Static & Baseline Health** | Go `go vet ./...` & `go test ./...` (**7/7 test packages PASS**), FE `npm run lint` (**0 error**), `0` direct `fetch()`, `0` privacy leak (`44191`/`Garut`/`Tarogong`), `0` Non-Goals v1 |
+| **Static & Baseline Health** | Go `go vet ./...` & `go test ./...` (**7/7 test packages PASS**), FE `npm run lint` (**0 error**), `0` direct `fetch()`, `0` privacy leak (origin server-only), `0` Non-Goals v1 |
 | **Live Functional E2E (`q1_functional_e2e.mjs`)** | **23 / 23 PASS** (`TC-007` – `TC-029`, latensi API `1ms–90ms`) |
 | **Browser UI & Responsive (`q1_ui_responsive_audit.mjs`)** | **48 / 48** viewport-page checks PASS (`375x812`, `390x844`, `768x1024`, `1440x900`), **0** horizontal scroll, **0** console error/hydration, **0** broken image, **`TC-043` PASS**, **`TC-044` PASS** |
 | **Temuan Defect Terbuka** | `0 P0`, `0 P1`, **`1 P2`** (`BUG-Q1-001` — 5 kelas Tailwind `< 12px` pada komponen Panel Admin) |
@@ -16,7 +16,7 @@
 | ID | Aspek Audit | Target | Hasil Aktual | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **`TC-001`** | Service Layer Isolation (`src/app/`, `src/components/`) | `0` pemanggilan `fetch(` langsung | **`0`** pemanggilan (`DIRECT_FETCH_COUNT=0`) | **PASS** |
-| **`TC-002`** | Sender Origin Privacy (`03-dev/frontend/src/`) | `0` kemunculan `44191`, `Garut`, `Tarogong` | **`0`** kemunculan | **PASS** |
+| **`TC-002`** | Sender Origin Privacy (`03-dev/frontend/src/`) | `0` kemunculan data asal pengiriman pribadi | **`0`** kemunculan | **PASS** |
 | **`TC-003`** | Strict Non-Goals v1 (Wishlist, Manual Voucher, Rating, Live Chat, Guest Checkout) | `0` fitur terlarang di Storefront | **`0`** wishlist, **`0`** voucher manual, **`0`** rating/bintang di storefront (`Star` hanya dipakai di `AdminProductDrawer.tsx:486` untuk tombol *"Jadikan Utama"* di Admin), **`0`** widget live chat (hanya tautan WA CS `628991957673` di `src/lib/whatsapp.ts`), `/checkout` wajib login/register | **PASS** |
 | **`TC-004`** | WCAG Font Floor (`< 12px` di `03-dev/frontend/src/`) | `0` ukuran teks `< 12px` | Ditemukan **5 kelas `text-[10px]` / `text-[11px]`** di UI **Panel Admin** (`AdminProductDrawer.tsx:474,484`, `AdminShell.tsx:159,228`, `admin/products/page.tsx:787`); **0** di Storefront → dicatat sebagai **`BUG-Q1-001` (`P2`)** | **FAIL (`P2`)** |
 | **`TC-005`** | Editorial Copy Cleanup (Storefront UI) | `0` copywriting developer di UI Storefront | `0` pada halaman Storefront aktif (hanya ada di komentar kode internal & dokumentasi kit internal `/design-system`) | **PASS** |

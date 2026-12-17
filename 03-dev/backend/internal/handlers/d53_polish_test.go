@@ -35,7 +35,7 @@ func TestD53AdminRoleLockHeroAndLookbookSearch(t *testing.T) {
 	}
 	t.Cleanup(func() { pool.Close() })
 
-	bs := biteship.NewClient("biteship_test_replace-me", "IDNP6JBR44191", "44191")
+	bs := biteship.NewClient("biteship_test_replace-me", "IDNP6JKT12110", "12110")
 	mt := midtrans.NewClient("SB-Mid-server-replace-me", false)
 
 	meH := &MeHandler{Pool: pool}

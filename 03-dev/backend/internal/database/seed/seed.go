@@ -80,21 +80,6 @@ func Run(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 
 	// 2. Seed Primary Address for Customer (Neutral Jakarta Selatan demo address)
-	_, err = tx.Exec(ctx, `
-		UPDATE user_addresses
-		SET province_name = 'DKI Jakarta',
-		    city_name = 'Jakarta Selatan',
-		    district_name = 'Kebayoran Baru',
-		    postal_code = '12110',
-		    biteship_area_id = 'IDNP6DKI12110',
-		    address_detail = 'Jl. Senopati No. 18, Kebayoran Baru, Jakarta Selatan',
-		    updated_at = NOW()
-		WHERE user_id = $1 AND postal_code = '44191'
-	`, custID)
-	if err != nil {
-		return fmt.Errorf("migrate seed address: %w", err)
-	}
-
 	var addrCount int
 	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM user_addresses WHERE user_id = $1`, custID).Scan(&addrCount); err != nil {
 		return err

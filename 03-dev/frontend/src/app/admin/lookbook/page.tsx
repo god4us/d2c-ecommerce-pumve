@@ -256,7 +256,7 @@ export default function AdminLookbookPage() {
             label="Judul Artikel"
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
-            placeholder="cth: Membedah Kain Heavyweight Cotton 280 GSM"
+            placeholder="Membedah Kain Heavyweight Cotton 280 GSM"
           />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

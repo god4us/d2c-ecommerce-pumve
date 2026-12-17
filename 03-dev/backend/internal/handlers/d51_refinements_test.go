@@ -298,7 +298,7 @@ func TestD51LookbookCategoriesUsersResetGoogleAndUpload(t *testing.T) {
 		// Reuse token must fail 400
 		reuseCode, _ := doTokenReq(r, http.MethodPost, "/api/v1/auth/reset-password", "", "", map[string]any{
 			"token":       rawTok,
-			"newPassword": "anotherpassword",
+			"newPassword": "anotherpassword123",
 		})
 		if reuseCode != http.StatusBadRequest {
 			t.Fatalf("expected 400 on reused reset token, got %d", reuseCode)

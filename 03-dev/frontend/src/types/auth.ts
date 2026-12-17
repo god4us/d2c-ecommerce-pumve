@@ -6,12 +6,14 @@ export interface User {
   email: string;
   phone: string;
   role: UserRole;
+  hasGoogleAuth?: boolean;
   createdAt: string;
 }
 
 export interface AuthPayload {
   token: string;
   user: User;
+  isNewUser?: boolean;
 }
 
 export interface LoginInput {

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -35,6 +36,7 @@ var allowedImageExtByMIME = map[string]string{
 var allowedImageExts = map[string]bool{
 	".jpg":  true,
 	".jpeg": true,
+	".jfif": true,
 	".png":  true,
 	".webp": true,
 }
@@ -43,6 +45,14 @@ func randomHex16() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+func sanitizeConfigToken(raw string) string {
+	return strings.TrimSpace(strings.Trim(strings.TrimSpace(raw), `"'`))
+}
+
+func isSupabaseJWT(key string) bool {
+	return strings.Count(key, ".") == 2 && !strings.ContainsAny(key, " \t\r\n")
 }
 
 func (h *UploadHandler) UploadImage(w http.ResponseWriter, r *http.Request) {
@@ -77,9 +87,9 @@ func (h *UploadHandler) UploadImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ext := strings.ToLower(filepath.Ext(header.Filename))
+	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(header.Filename)))
 	if !allowedImageExts[ext] {
-		response.Error(w, http.StatusUnprocessableEntity, "Format file harus .jpg, .jpeg, .png, atau .webp.", "UNSUPPORTED_FILE_TYPE", map[string]string{
+		response.Error(w, http.StatusUnprocessableEntity, "Format file harus .jpg, .jpeg, .jfif, .png, atau .webp.", "UNSUPPORTED_FILE_TYPE", map[string]string{
 			"file": "Ekstensi gambar tidak didukung.",
 		})
 		return
@@ -113,23 +123,32 @@ func (h *UploadHandler) UploadImage(w http.ResponseWriter, r *http.Request) {
 
 	// Dual-mode: Supabase Storage when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set;
 	// fallback to local uploads directory in local dev / tests.
-	supabaseURL := strings.TrimRight(strings.TrimSpace(h.SupabaseURL), "/")
-	supabaseKey := strings.TrimSpace(h.SupabaseServiceRoleKey)
+	supabaseURL := strings.TrimRight(sanitizeConfigToken(h.SupabaseURL), "/")
+	supabaseKey := sanitizeConfigToken(h.SupabaseServiceRoleKey)
 	if supabaseURL != "" && supabaseKey != "" {
-		bucket := strings.TrimSpace(h.SupabaseStorageBucket)
+		bucket := strings.Trim(sanitizeConfigToken(h.SupabaseStorageBucket), "/")
 		if bucket == "" {
 			bucket = "pumve-uploads"
 		}
+		keyMode := "secret_key"
+		if isSupabaseJWT(supabaseKey) {
+			keyMode = "jwt"
+		}
+
 		objectEndpoint := supabaseURL + "/storage/v1/object/" + bucket + "/" + filename
 		upReq, err := http.NewRequestWithContext(r.Context(), http.MethodPost, objectEndpoint, bytes.NewReader(data))
 		if err != nil {
 			response.Error(w, http.StatusInternalServerError, "Gagal menyiapkan unggahan storage cloud.", "INTERNAL_ERROR", nil)
 			return
 		}
-		upReq.Header.Set("Authorization", "Bearer "+supabaseKey)
+		upReq.ContentLength = int64(len(data))
 		upReq.Header.Set("apikey", supabaseKey)
+		if keyMode == "jwt" {
+			upReq.Header.Set("Authorization", "Bearer "+supabaseKey)
+		}
 		upReq.Header.Set("Content-Type", detectedMIME)
-		upReq.Header.Set("x-upsert", "false")
+		upReq.Header.Set("x-upsert", "true")
+		upReq.Header.Set("cache-control", "3600")
 
 		client := h.HTTPClient
 		if client == nil {
@@ -137,11 +156,19 @@ func (h *UploadHandler) UploadImage(w http.ResponseWriter, r *http.Request) {
 		}
 		upRes, err := client.Do(upReq)
 		if err != nil {
+			log.Printf("[upload] supabase storage network error bucket=%s keyMode=%s err=%v", bucket, keyMode, err)
 			response.Error(w, http.StatusBadGateway, "Layanan storage gambar tidak terjangkau.", "STORAGE_UPSTREAM_ERROR", nil)
 			return
 		}
+		resBody, _ := io.ReadAll(io.LimitReader(upRes.Body, 300))
 		_ = upRes.Body.Close()
+
 		if upRes.StatusCode < 200 || upRes.StatusCode >= 300 {
+			snippet := strings.TrimSpace(string(resBody))
+			if len(snippet) > 300 {
+				snippet = snippet[:300]
+			}
+			log.Printf("[upload] supabase storage error status=%d bucket=%s keyMode=%s body=%q", upRes.StatusCode, bucket, keyMode, snippet)
 			response.Error(w, http.StatusBadGateway, "Gagal mengunggah gambar ke storage cloud.", "STORAGE_UPSTREAM_ERROR", nil)
 			return
 		}
@@ -154,7 +181,7 @@ func (h *UploadHandler) UploadImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	uploadDir := strings.TrimSpace(h.UploadDir)
+	uploadDir := sanitizeConfigToken(h.UploadDir)
 	if uploadDir == "" {
 		uploadDir = "uploads"
 	}
@@ -169,7 +196,7 @@ func (h *UploadHandler) UploadImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	baseURL := strings.TrimRight(strings.TrimSpace(h.AppBaseURL), "/")
+	baseURL := strings.TrimRight(sanitizeConfigToken(h.AppBaseURL), "/")
 	if baseURL == "" {
 		baseURL = "http://localhost:8080"
 	}

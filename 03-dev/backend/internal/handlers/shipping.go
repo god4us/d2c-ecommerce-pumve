@@ -113,7 +113,21 @@ func (h *ShippingHandler) GetRates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	originAreaID, originPostalCode, originErr := ResolveShippingOrigin(r.Context(), h.Pool, h.Biteship)
+	if originErr != nil {
+		if errors.Is(originErr, errOriginNotConfigured) {
+			response.Error(w, http.StatusUnprocessableEntity, "Lokasi asal pengiriman toko belum dikonfigurasi.", "ORIGIN_NOT_CONFIGURED", map[string]string{
+				"origin": "Atur lokasi asal pengiriman melalui Panel Admin terlebih dahulu.",
+			})
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "Gagal memuat konfigurasi asal pengiriman.", "INTERNAL_ERROR", nil)
+		return
+	}
+
 	rates, err := h.Biteship.GetRates(r.Context(), biteship.RatesRequest{
+		OriginAreaID:          originAreaID,
+		OriginPostalCode:      originPostalCode,
 		DestinationAreaID:     destAreaID,
 		DestinationPostalCode: destPostal,
 		DestinationCity:       destCity,

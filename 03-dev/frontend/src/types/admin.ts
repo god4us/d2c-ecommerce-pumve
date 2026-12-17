@@ -91,3 +91,16 @@ export interface HeroBannerConfig {
   subtitle: string;
   imageUrl: string;
 }
+
+export interface ShippingSettings {
+  originLabel: string;
+  originAreaId: string;
+  originPostalCode: string;
+  updatedAt?: string;
+}
+
+export interface UpdateShippingSettingsInput {
+  originLabel: string;
+  originAreaId: string;
+  originPostalCode: string;
+}

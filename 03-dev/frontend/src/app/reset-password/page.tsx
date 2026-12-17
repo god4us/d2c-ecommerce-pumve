@@ -4,11 +4,13 @@ import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
+import { PasswordRequirements } from "@/components/auth/PasswordRequirements";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { evaluatePassword } from "@/lib/validation";
 import { authService } from "@/services/authService";
 
 function ResetPasswordContent() {
@@ -28,8 +30,9 @@ function ResetPasswordContent() {
       setError("Token reset tidak ditemukan pada URL.");
       return;
     }
-    if (newPassword.length < 8) {
-      setError("Kata sandi baru minimal 8 karakter.");
+    const checks = evaluatePassword(newPassword);
+    if (!checks.isValid) {
+      setError("Kata sandi baru harus 8–72 karakter dan mengandung minimal 1 huruf serta 1 angka.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -88,19 +91,22 @@ function ResetPasswordContent() {
             </div>
           ) : (
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 flex flex-col gap-4">
-              <Input
-                label="Kata Sandi Baru"
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimal 8 karakter"
-              />
+              <div>
+                <Input
+                  label="Kata Sandi Baru"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Buat kata sandi"
+                />
+                <PasswordRequirements password={newPassword} />
+              </div>
               <Input
                 label="Konfirmasi Kata Sandi Baru"
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Ulangi kata sandi baru"
+                placeholder="Ulangi kata sandi"
               />
               <Button type="submit" variant="primary" fullWidth isLoading={isSubmitting}>
                 SIMPAN KATA SANDI BARU

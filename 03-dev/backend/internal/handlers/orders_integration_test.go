@@ -60,7 +60,7 @@ func setupOrderIntegrationEnv(t *testing.T) *testEnv {
 		t.Fatalf("EnsureOrderSequence: %v", err)
 	}
 
-	bs := biteship.NewClient("biteship_test_replace-me", "IDNP6JBR44191", "44191")
+	bs := biteship.NewClient("biteship_test_replace-me", "IDNP6JKT12110", "12110")
 	mt := midtrans.NewClient("SB-Mid-server-replace-me", false)
 	ml := mailer.NewClient("", "2525", "replace-me", "replace-me", "")
 

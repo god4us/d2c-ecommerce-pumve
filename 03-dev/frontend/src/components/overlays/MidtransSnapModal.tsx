@@ -94,29 +94,58 @@ export function MidtransSnapModal() {
   const handleMidtransSnapPay = () => {
     setError("");
     if (window.snap && order.payment?.snapToken) {
+      const syncAndNotify = async (retryOnPending: boolean): Promise<Order | null> => {
+        try {
+          let latest = await orderService.syncPaymentStatus(order.orderCode);
+          if (retryOnPending && latest.status === "PENDING_PAYMENT") {
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            latest = await orderService.syncPaymentStatus(order.orderCode);
+          }
+          onPaid?.(latest);
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("pumve:order-updated", { detail: latest }));
+          }
+          return latest;
+        } catch {
+          return null;
+        }
+      };
+
       window.snap.pay(order.payment.snapToken, {
         onSuccess: () => {
           void (async () => {
-            try {
-              const latest = await orderService.syncPaymentStatus(order.orderCode);
-              onPaid?.(latest);
-            } catch {
-              // Abaikan jika webhook masih memproses; halaman success akan fetch ulang
-            }
+            await syncAndNotify(true);
             await refreshPendingOrder();
             closeOverlay();
             router.push(`/orders/${encodeURIComponent(order.orderCode)}/success`);
           })();
         },
         onPending: () => {
-          closeOverlay();
-          router.push(`/orders/${encodeURIComponent(order.orderCode)}?state=pending`);
+          void (async () => {
+            const latest = await syncAndNotify(false);
+            await refreshPendingOrder();
+            closeOverlay();
+            if (latest?.status === "PAID") {
+              router.push(`/orders/${encodeURIComponent(order.orderCode)}/success`);
+            } else {
+              router.push(`/orders/${encodeURIComponent(order.orderCode)}?state=pending`);
+            }
+          })();
         },
         onError: () => {
           setError("Pembayaran Midtrans Snap gagal diproses. Silakan coba lagi.");
         },
         onClose: () => {
-          setError("Jendela Midtrans Snap ditutup sebelum pembayaran selesai.");
+          void (async () => {
+            const latest = await syncAndNotify(false);
+            await refreshPendingOrder();
+            if (latest?.status === "PAID") {
+              closeOverlay();
+              router.push(`/orders/${encodeURIComponent(order.orderCode)}/success`);
+              return;
+            }
+            setError("Jendela Midtrans Snap ditutup sebelum pembayaran selesai.");
+          })();
         },
       });
       return;

@@ -16,6 +16,7 @@ export interface AuthContextValue {
   login: (input: LoginInput) => Promise<User>;
   register: (input: RegisterInput) => Promise<User>;
   googleLogin: (idToken: string) => Promise<User>;
+  syncGuestCartAfterAuth: () => Promise<void>;
   updateProfile: (input: UpdateProfileInput) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;
@@ -75,7 +76,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (input: LoginInput) => {
       const res = await authService.login(input);
-      await mergeGuestCartIfPresent();
+      if (res.user.role !== "ADMIN") {
+        await mergeGuestCartIfPresent();
+      }
       setUser(res.user);
       return res.user;
     },
@@ -95,7 +98,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const googleLogin = useCallback(
     async (idToken: string) => {
       const res = await authService.googleLogin(idToken);
-      await mergeGuestCartIfPresent();
+      if (res.user.role !== "ADMIN") {
+        await mergeGuestCartIfPresent();
+      }
       setUser(res.user);
       return res.user;
     },
@@ -130,6 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         register,
         googleLogin,
+        syncGuestCartAfterAuth: mergeGuestCartIfPresent,
         updateProfile,
         logout,
         refreshUser,

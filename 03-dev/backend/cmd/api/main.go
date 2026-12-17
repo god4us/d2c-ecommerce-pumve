@@ -41,6 +41,7 @@ func main() {
 
 	biteshipClient := biteship.NewClient(cfg.BiteshipAPIKey, cfg.BiteshipOriginAreaID, cfg.BiteshipOriginPostalCode)
 	midtransClient := midtrans.NewClient(cfg.MidtransServerKey, cfg.MidtransIsProduction)
+	midtransClient.FrontendURL = cfg.FrontendURL
 	mailerClient := mailer.NewClient(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPFrom)
 
 	if err := os.MkdirAll(cfg.UploadDir, 0o755); err != nil {
@@ -58,6 +59,7 @@ func main() {
 	orderH := &handlers.OrderHandler{Pool: pool, Biteship: biteshipClient, Midtrans: midtransClient}
 	webhookH := &handlers.WebhookHandler{Pool: pool, Midtrans: midtransClient, Mailer: mailerClient}
 	adminH := &handlers.AdminHandler{Pool: pool}
+	adminSettingsH := &handlers.AdminSettingsHandler{Pool: pool, Biteship: biteshipClient}
 	sizeChartH := &handlers.SizeChartHandler{Pool: pool}
 	uploadH := &handlers.UploadHandler{
 		UploadDir:              cfg.UploadDir,
@@ -203,6 +205,10 @@ func main() {
 
 				adm.Get("/admin/orders", adminH.ListOrders)
 				adm.Patch("/admin/orders/{orderCode}/status", adminH.UpdateOrderStatus)
+
+				adm.Get("/admin/settings/shipping", adminSettingsH.GetShippingSettings)
+				adm.Patch("/admin/settings/shipping", adminSettingsH.UpdateShippingSettings)
+				adm.Get("/admin/settings/shipping/areas", adminSettingsH.SearchShippingAreas)
 			})
 		})
 	})

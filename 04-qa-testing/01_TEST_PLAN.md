@@ -8,7 +8,7 @@
 | **Changelog History** | `_agent/CHANGELOG.md` (`v3.1-D1` s.d. `v3.1-D5.3`) |
 | **Environment Lokal** | Frontend Next.js (`http://localhost:3000`, `NEXT_PUBLIC_USE_MOCK=false`)<br>Backend Go (`http://localhost:8080/api/v1`, binary `03-dev/backend/bin/api.exe`)<br>Database PostgreSQL 17 (`pumve_db`) |
 | **Akun Uji Seed** | Customer: `rifky@pumve.id` / `password123` (alamat demo Jakarta Selatan `12110`)<br>Admin: `admin@pumve.id` / `admin12345` |
-| **Mode Integrasi (Dual-Mode)** | `NEXT_PUBLIC_USE_MOCK=false` (Full-Stack API + PostgreSQL); Midtrans Sandbox Simulator (`APP_ENV=development` + `/dev/midtrans/simulate-settlement`) & Biteship Simulator (`originPostalCode=44191` internal-only, tanpa membocorkan data pengirim) |
+| **Mode Integrasi (Dual-Mode)** | `NEXT_PUBLIC_USE_MOCK=false` (Full-Stack API + PostgreSQL); Midtrans Sandbox Simulator (`APP_ENV=development` + `/dev/midtrans/simulate-settlement`) & Biteship Simulator (`originPostalCode` internal-only, tanpa membocorkan data pengirim) |
 | **Prinsip Pengujian Q1** | Read-only terhadap `03-dev/` — audit objektif untuk menemukan *defect* nyata dan memetakan seluruh hasil ke `04-qa-testing/02_FUNCTIONAL_UI_AUDIT.md` dan `04-qa-testing/03_BUG_LOG.md`. |
 
 ---
@@ -20,8 +20,8 @@ Perubahan penyelarasan desain & arsitektur dari `v3.1-D5.1` s.d. `v3.1-D5.3` di 
 1. **Strict Admin Preview Lock:**
    - Backend menolak token `ADMIN` (`403 Forbidden`) pada `/api/v1/cart*`, `/api/v1/me/addresses*`, `/api/v1/shipping/*`, `/api/v1/orders*`, dan `/api/v1/dev/midtrans/simulate-settlement`; `/api/v1/me` tetap terbuka.
    - Storefront menyembunyikan tombol `BAG`, `UnpaidOrderTopStrip`, dan tautan `/account`; PDP & First-Drop menampilkan mode pratinjau Admin (`MODE PRATINJAU ADMIN — KELOLA DI PANEL`); halaman transaksi (`/checkout`, `/account*`, `/orders/*`) melakukan *redirect* ke `/admin/orders`.
-2. **Sender Origin Privacy (`44191` / Garut / Tarogong):**
-   - `BITESHIP_ORIGIN_POSTAL_CODE` dan `BITESHIP_ORIGIN_AREA_ID` hanya digunakan internal di sisi server untuk kalkulasi tarif Biteship. Tidak ada teks `44191`, `Garut`, atau `Tarogong` di kode storefront (`03-dev/frontend/src/`) maupun JSON respons `/home`, `/shipping/rates`, dan `/orders/:orderCode/tracking`.
+2. **Sender Origin Privacy (Origin Server-Only):**
+   - `BITESHIP_ORIGIN_POSTAL_CODE` dan `BITESHIP_ORIGIN_AREA_ID` hanya digunakan internal di sisi server untuk kalkulasi tarif Biteship. Tidak ada data lokasi/kode pos asal pribadi di kode storefront (`03-dev/frontend/src/`) maupun JSON respons `/home`, `/shipping/rates`, dan `/orders/:orderCode/tracking`.
 3. **Single Hero (`/admin/hero`) & Single Campaign Visual:**
    - Homepage (`/`) mengelola 1 slot tunggal Hero melalui `/admin/hero` (`GET/PUT /api/v1/admin/hero`) tanpa tabel multi-banner.
    - First-Drop Campaign (`OV13`) menggunakan 1 field `Gambar Visual Campaign` (`posterUrl` & `bannerUrl`) yang dirender nyata di `/` dan `/drops`.
@@ -41,7 +41,7 @@ Perubahan penyelarasan desain & arsitektur dari `v3.1-D5.1` s.d. `v3.1-D5.3` di 
 | ID | Requirement / Rule | Skenario Uji | Expected Result |
 | :--- | :--- | :--- | :--- |
 | `TC-001` | `NFR-006` Service Layer Isolation | Scan `fetch(` langsung pada `src/app/` & `src/components/` | `0` pemanggilan `fetch()` langsung |
-| `TC-002` | `NFR-003` Sender Privacy (FE) | Scan `44191`, `Garut`, `Tarogong` di `03-dev/frontend/src/` | `0` kemunculan |
+| `TC-002` | `NFR-003` Sender Privacy (FE) | Scan asal pengiriman pribadi di `03-dev/frontend/src/` | `0` kemunculan |
 | `TC-003` | Non-Goals v1 (Wishlist, Voucher, Rating, Chat) | Audit komponen & halaman untuk wishlist (`Heart`), manual voucher/loyalty, rating bintang, live chat widget | `0` fitur Non-Goals ditemukan; hanya link WA CS `628991957673` |
 | `TC-004` | `NFR-004` WCAG Font Floor | Audit kelas utilitas Tailwind `< 12px` (`text-[8px]`..`text-[11px]`) di `03-dev/frontend/src/` | Catat temuan aktual bila ada class `< 12px` |
 | `TC-005` | Editorial Copy Cleanup | Scan teks teknis (`// ATOMIC`, `SERVER SYNC`, `0% Marketplace Markup`, `ADR-006`) di storefront | `0` copywriting developer di storefront |
@@ -52,7 +52,7 @@ Perubahan penyelarasan desain & arsitektur dari `v3.1-D5.1` s.d. `v3.1-D5.3` di 
 | :--- | :--- | :--- | :--- |
 | `TC-007` | Infra Health | `GET /api/v1/health` | `200`, `database: "connected"` |
 | `TC-008` | SSR / App Routes | `GET` 16 route utama FE (`/`, `/catalog`, `/drops`, `/drops/chapter-01-obscura`, `/lookbook`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/forbidden`, `/admin/hero`, `/admin/products`, `/admin/drops`, `/admin/orders`, `/admin/lookbook`, `/admin/users`) | Semua merespons `200 OK` |
-| `TC-009` | `FR-001` + `D5.3` Home | `GET /api/v1/home` & `GET /api/v1/categories` | `heroBanner` terisi, `categories` = 4, `activeDropSummary` `LIVE` + `posterUrl` terisi, `0` kebocoran `44191`/`Garut`/`Tarogong` |
+| `TC-009` | `FR-001` + `D5.3` Home | `GET /api/v1/home` & `GET /api/v1/categories` | `heroBanner` terisi, `categories` = 4, `activeDropSummary` `LIVE` + `posterUrl` terisi, `0` kebocoran origin pengirim |
 | `TC-010` | `FR-002` + `D5.2` Catalog Filter | `GET /api/v1/products` dengan `?gender=UNISEX`, `MEN`, `WOMEN`, `q`, `category`, `size`, `sort` | Data cocok filter; produk stok 0 bertanda `isSoldOut: true`; setiap produk punya `1..5` foto & `sizeChartTemplate` |
 | `TC-011` | `FR-003` + `D5.2` PDP & Template | `GET /api/v1/products/:slug` | Varian stok `0` tetap tampil dengan `stockQty: 0`; `sizeChartTemplate.columns` & `rows` terhidrasi |
 | `TC-012` | `FR-013` + `D5.2` Active Drop | `GET /api/v1/drops/active` | `200`, `serverTime` ada, `remainingQuota = 3`, `discountPercent = 50`, `maxQtyPerUser = 1`, `products` terisi |
@@ -71,12 +71,12 @@ Perubahan penyelarasan desain & arsitektur dari `v3.1-D5.1` s.d. `v3.1-D5.3` di 
 ### D. Shipping, Atomic Checkout, Payment, Fulfillment & Self-Cancel (`FR-006`, `FR-008`, `FR-009`, `FR-010`, `FR-012`, `FR-013`)
 | ID | FR / Acuan | Skenario Uji | Expected Result |
 | :--- | :--- | :--- | :--- |
-| `TC-020` | `FR-008` + `NFR-003` Shipping Rates | `POST /api/v1/shipping/rates` | `200`, kurir tersedia, `0` kebocoran `44191`/`Garut`/`Tarogong` |
+| `TC-020` | `FR-008` + `NFR-003` Shipping Rates | `POST /api/v1/shipping/rates` | `200`, kurir tersedia, `0` kebocoran origin pengirim |
 | `TC-021` | `FR-009` + `FR-013` First-Drop Checkout | `POST /api/v1/orders` dengan `Idempotency-Key` pada item drop | `201`, `promoApplied: true`, diskon `50%` maks `1 pcs`, `expiresAt` ~15m, `remaining_quota` `3 → 2`, keranjang kosong |
 | `TC-022` | `FR-009` Order Idempotency | Kirim ulang `POST /api/v1/orders` dengan `Idempotency-Key` sama | Mengembalikan order yang sama, tidak duplikat/kurangi stok lagi |
 | `TC-023` | `FR-010` Midtrans Dev Settlement | `POST /api/v1/dev/midtrans/simulate-settlement` | `200`, status order menjadi `PAID` dan `payment_logs` tercatat |
 | `TC-024` | `FR-012` + `D5.2` Admin Fulfillment | Admin `GET /admin/metrics` (`paidOrdersToShip >= 1`), `PAID→SHIPPED` (`409`), `PAID→PACKED` (`200`), `PACKED→SHIPPED` tanpa resi (`422`), `PACKED→SHIPPED` valid (`200`) | Semua transisi & guard berjalan tepat |
-| `TC-025` | `FR-006` + `NFR-003` Live Tracking | Customer `GET /api/v1/orders/:code/tracking`, lalu Admin `SHIPPED→DELIVERED` | `200` linimasa Biteship, `0` kebocoran `44191`/`Garut`/`Tarogong`, `DELIVERED` `200` |
+| `TC-025` | `FR-006` + `NFR-003` Live Tracking | Customer `GET /api/v1/orders/:code/tracking`, lalu Admin `SHIPPED→DELIVERED` | `200` linimasa Biteship, `0` kebocoran origin pengirim, `DELIVERED` `200` |
 | `TC-026` | `FR-006` Self-Cancel & Restore | Customer seed checkout drop → `CANCELLED` (`POST /cancel`); lalu uji cancel order `DELIVERED` | Stok & `remaining_quota` kembali utuh saat cancel `PENDING_PAYMENT`; cancel `DELIVERED` ditolak `409` |
 
 ### E. Strict Admin Preview Lock & Admin CRUD (`FR-011` + `v3.1-D5.3`)
@@ -101,4 +101,4 @@ Perubahan penyelarasan desain & arsitektur dari `v3.1-D5.1` s.d. `v3.1-D5.3` di 
 - **Severity Blockers:** `0` defect terbuka berstatus **`P0` (Critical)** atau **`P1` (Major)**.
 - **Integrity & Concurrency:** `0` *overselling* (`stock_qty >= 0`, `remaining_quota >= 0`), idempotency `100%` lulus.
 - **Performance (Target Beban Q2):** Latensi p95 API inti `< 300ms` pada `50 concurrent users`.
-- **Compliance:** `0` kebocoran privasi pengirim (`44191`/`Garut`/`Tarogong`), `0` fitur Non-Goals v1, `0` horizontal scroll (`375px–1440px`), dan font floor `>= 12px`.
+- **Compliance:** `0` kebocoran privasi pengirim (origin server-only), `0` fitur Non-Goals v1, `0` horizontal scroll (`375px–1440px`), dan font floor `>= 12px`.

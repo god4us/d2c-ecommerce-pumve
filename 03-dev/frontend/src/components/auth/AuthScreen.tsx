@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Info } from "lucide-react";
+import { PasswordRequirements } from "@/components/auth/PasswordRequirements";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -12,6 +13,14 @@ import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
 import { guestCartStorage } from "@/lib/storage";
+import {
+  evaluatePassword,
+  isValidEmail,
+  isValidIndonesianPhone,
+  normalizeEmail,
+  sanitizePhoneInput,
+  validatePersonName,
+} from "@/lib/validation";
 import { ApiError, getFieldError, type FieldErrors } from "@/types/api";
 
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
@@ -43,13 +52,14 @@ export function AuthScreen({ mode }: AuthScreenProps) {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "";
 
-  const { login, register, googleLogin } = useAuth();
+  const { login, register, googleLogin, syncGuestCartAfterAuth } = useAuth();
   const { refreshCart, refreshPendingOrder } = useCart();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [alertError, setAlertError] = useState("");
   const [googleNotice, setGoogleNotice] = useState("");
@@ -68,14 +78,19 @@ export function AuthScreen({ mode }: AuthScreenProps) {
 
   const completeAuthRedirect = useCallback(
     async (role: "CUSTOMER" | "ADMIN") => {
+      if (role === "ADMIN") {
+        router.replace("/admin/orders");
+        return;
+      }
+      await syncGuestCartAfterAuth();
       await Promise.all([refreshCart(), refreshPendingOrder()]);
       if (nextPath && nextPath.startsWith("/")) {
         router.replace(nextPath);
         return;
       }
-      router.replace(role === "ADMIN" ? "/admin/products" : "/account");
+      router.replace("/account");
     },
-    [nextPath, refreshCart, refreshPendingOrder, router]
+    [nextPath, refreshCart, refreshPendingOrder, router, syncGuestCartAfterAuth]
   );
 
   useEffect(() => {
@@ -132,14 +147,55 @@ export function AuthScreen({ mode }: AuthScreenProps) {
     e.preventDefault();
     setFieldErrors({});
     setAlertError("");
-    setIsSubmitting(true);
 
+    const normalizedEmail = normalizeEmail(email);
+    const localErrors: FieldErrors = {};
+
+    if (!isValidEmail(normalizedEmail)) {
+      localErrors.email = "Format email tidak valid (maksimal 120 karakter).";
+    }
+
+    if (mode === "login") {
+      if (!password) {
+        localErrors.password = "Kata sandi wajib diisi.";
+      }
+    } else {
+      const nameErr = validatePersonName(fullName, "Nama lengkap");
+      if (nameErr) localErrors.fullName = nameErr;
+
+      if (!isValidIndonesianPhone(phone)) {
+        localErrors.phone =
+          "Nomor HP harus nomor Indonesia yang valid (10–15 digit, diawali 08, 628, atau +628).";
+      }
+
+      const pwChecks = evaluatePassword(password);
+      if (!pwChecks.isValid) {
+        localErrors.password =
+          "Kata sandi harus 8–72 karakter dan mengandung minimal 1 huruf dan 1 angka.";
+      }
+
+      if (password !== confirmPassword) {
+        localErrors.confirmPassword = "Konfirmasi kata sandi tidak cocok.";
+      }
+    }
+
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       if (mode === "login") {
-        const user = await login({ email, password });
+        const user = await login({ email: normalizedEmail, password });
         await completeAuthRedirect(user.role);
       } else {
-        const user = await register({ fullName, email, phone, password });
+        const user = await register({
+          fullName: fullName.trim(),
+          email: normalizedEmail,
+          phone: sanitizePhoneInput(phone),
+          password,
+        });
         await completeAuthRedirect(user.role);
       }
     } catch (err) {
@@ -154,26 +210,16 @@ export function AuthScreen({ mode }: AuthScreenProps) {
     }
   };
 
-  const handleQuickFillDemo = (presetEmail: string, presetPassword: string) => {
-    setEmail(presetEmail);
-    setPassword(presetPassword);
-    setFieldErrors({});
-    setAlertError("");
-  };
-
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-canvas)]">
-      <Navbar
-        minimal
-        rightLabel={mode === "login" ? "Masuk Akun" : "Daftar Akun"}
-      />
+      <Navbar minimal rightLabel={mode === "login" ? "Masuk Akun" : "Daftar Akun"} />
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10">
         <div className="border border-[var(--color-hairline)] bg-[var(--color-surface)] p-6 md:p-8">
           <div className="flex flex-col items-center text-center">
             <BrandLogo variant="stacked" placement="custom" />
             <p className="mt-4 font-mono text-xs uppercase tracking-[0.08em] text-[var(--color-ink-muted)]">
-              OFFICIAL D2C MEMBER ACCESS
+              AKSES ANGGOTA RESMI PUMVE
             </p>
           </div>
 
@@ -225,15 +271,18 @@ export function AuthScreen({ mode }: AuthScreenProps) {
                   label="Nama Lengkap"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="cth: Rifky Firdaus"
+                  placeholder="Nama lengkap Anda"
+                  maxLength={100}
                   error={getFieldError(fieldErrors, "fullName")}
                 />
                 <Input
                   label="No. WhatsApp"
                   type="tel"
+                  inputMode="tel"
+                  maxLength={15}
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="081234567890"
+                  onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
+                  placeholder="08xxxxxxxxxx"
                   error={getFieldError(fieldErrors, "phone")}
                 />
               </>
@@ -242,21 +291,23 @@ export function AuthScreen({ mode }: AuthScreenProps) {
             <Input
               label="Email"
               type="email"
+              maxLength={120}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="nama@email.com"
+              placeholder="alamat@email.com"
               error={getFieldError(fieldErrors, "email")}
             />
 
             <div>
               <Input
-                label="Password"
+                label="Kata Sandi"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === "register" ? "Minimal 8 karakter" : "Masukkan password"}
+                placeholder={mode === "register" ? "Buat kata sandi" : "Masukkan kata sandi"}
                 error={getFieldError(fieldErrors, "password")}
               />
+              {mode === "register" ? <PasswordRequirements password={password} /> : null}
               {mode === "login" ? (
                 <div className="mt-1.5 text-right">
                   <Link
@@ -269,13 +320,32 @@ export function AuthScreen({ mode }: AuthScreenProps) {
               ) : null}
             </div>
 
+            {mode === "register" ? (
+              <Input
+                label="Konfirmasi Kata Sandi"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Ulangi kata sandi"
+                error={getFieldError(fieldErrors, "confirmPassword")}
+              />
+            ) : null}
+
             <Button type="submit" variant="primary" fullWidth isLoading={isSubmitting} className="mt-1">
               {mode === "login" ? "MASUK KE AKUN" : "BUAT AKUN & LANJUTKAN"}
             </Button>
           </form>
 
           {/* Google OAuth Dual-Mode */}
-          <div className="mt-5 border-t border-[var(--color-hairline)] pt-5">
+          <div className="mt-5">
+            <div className="relative mb-5 flex items-center justify-center">
+              <div className="h-px w-full bg-[var(--color-hairline)]" />
+              <span className="bg-[var(--color-surface)] px-3 font-mono text-xs uppercase text-[var(--color-ink-muted)]">
+                atau
+              </span>
+              <div className="h-px w-full bg-[var(--color-hairline)]" />
+            </div>
+
             {GOOGLE_CLIENT_ID && !USE_MOCK ? (
               <div ref={googleBtnRef} className="flex justify-center" />
             ) : (
@@ -286,7 +356,7 @@ export function AuthScreen({ mode }: AuthScreenProps) {
                   fullWidth
                   onClick={() =>
                     setGoogleNotice(
-                      "Login Google belum diaktifkan di .env.local (NEXT_PUBLIC_GOOGLE_CLIENT_ID belum diisi). Silakan masuk menggunakan email & kata sandi."
+                      "Login Google belum diaktifkan di konfigurasi frontend. Silakan masuk menggunakan email & kata sandi."
                     )
                   }
                 >
@@ -299,27 +369,42 @@ export function AuthScreen({ mode }: AuthScreenProps) {
                 ) : null}
               </>
             )}
+
+            <p className="mt-2.5 text-center text-xs leading-relaxed text-[var(--color-ink-muted)]">
+              Masuk atau buat akun otomatis dengan 1 klik — tidak perlu mendaftar manual terlebih
+              dahulu.
+            </p>
           </div>
 
-          {(USE_MOCK || process.env.NODE_ENV === "development") && mode === "login" ? (
+          {USE_MOCK && mode === "login" ? (
             <div className="mt-6 border border-[var(--color-hairline)] bg-[var(--color-surface-muted)] p-3.5">
               <p className="font-mono text-xs font-semibold uppercase tracking-[0.04em] text-[var(--color-ink-muted)]">
-                AKUN DEMO CEPAT ({USE_MOCK ? "MODE MOCK" : "DEV SEED DB"})
+                AKUN DEMO CEPAT (MODE MOCK)
               </p>
               <div className="mt-2.5 grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => handleQuickFillDemo("rifky@pumve.id", "password123")}
+                  onClick={() => {
+                    setEmail("member@pumve.id");
+                    setPassword("password123");
+                    setFieldErrors({});
+                    setAlertError("");
+                  }}
                   className="h-9 border border-[var(--color-control-border)] bg-[var(--color-surface)] px-2.5 font-mono text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-border-strong)] cursor-pointer"
                 >
-                  Customer (Rifky)
+                  Pelanggan Demo
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleQuickFillDemo("admin@pumve.id", "admin12345")}
+                  onClick={() => {
+                    setEmail("admin@pumve.id");
+                    setPassword("admin12345");
+                    setFieldErrors({});
+                    setAlertError("");
+                  }}
                   className="h-9 border border-[var(--color-control-border)] bg-[var(--color-surface)] px-2.5 font-mono text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-border-strong)] cursor-pointer"
                 >
-                  Admin (Ops)
+                  Admin Studio
                 </button>
               </div>
             </div>

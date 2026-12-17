@@ -74,13 +74,14 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	emailNorm := strings.ToLower(strings.TrimSpace(req.Email))
+	emailNorm := validation.NormalizeEmail(req.Email)
+	phoneNorm := validation.NormalizePhone(req.Phone)
 	var user models.User
 	err = h.Pool.QueryRow(r.Context(), `
 		INSERT INTO users (full_name, email, password_hash, phone, role)
 		VALUES ($1, $2, $3, $4, 'CUSTOMER')
 		RETURNING id::text, full_name, email, phone, role, created_at
-	`, strings.TrimSpace(req.FullName), emailNorm, hash, strings.TrimSpace(req.Phone)).Scan(
+	`, strings.TrimSpace(req.FullName), emailNorm, hash, phoneNorm).Scan(
 		&user.ID, &user.FullName, &user.Email, &user.Phone, &user.Role, &user.CreatedAt,
 	)
 	if err != nil {
@@ -95,6 +96,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	user.HasGoogleAuth = true
 	token, err := security.IssueToken(h.Cfg.JWTSecret, user.ID, user.Role, h.Cfg.JWTExpiresInHours)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Gagal menerbitkan token.", "INTERNAL_ERROR", nil)
@@ -119,15 +121,16 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	emailNorm := strings.ToLower(strings.TrimSpace(req.Email))
+	emailNorm := validation.NormalizeEmail(req.Email)
 	var user models.User
 	var passwordHash string
+	var googleSub *string
 	err := h.Pool.QueryRow(r.Context(), `
-		SELECT id::text, full_name, email, password_hash, phone, role, created_at
+		SELECT id::text, full_name, email, password_hash, phone, role, created_at, google_sub
 		FROM users
-		WHERE email = $1
+		WHERE LOWER(email) = $1
 	`, emailNorm).Scan(
-		&user.ID, &user.FullName, &user.Email, &passwordHash, &user.Phone, &user.Role, &user.CreatedAt,
+		&user.ID, &user.FullName, &user.Email, &passwordHash, &user.Phone, &user.Role, &user.CreatedAt, &googleSub,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -138,11 +141,20 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if googleSub != nil && strings.TrimSpace(*googleSub) != "" {
+		user.HasGoogleAuth = true
+		if !strings.HasPrefix(passwordHash, "$2") {
+			response.Error(w, http.StatusUnauthorized, "Akun ini terhubung dengan Google. Silakan masuk menggunakan tombol Lanjutkan dengan Google.", "GOOGLE_AUTH_ONLY", nil)
+			return
+		}
+	}
+
 	if !security.VerifyPassword(passwordHash, req.Password) {
 		response.Error(w, http.StatusUnauthorized, "Email atau password salah.", "INVALID_CREDENTIALS", nil)
 		return
 	}
 
+	user.HasGoogleAuth = true
 	token, err := security.IssueToken(h.Cfg.JWTSecret, user.ID, user.Role, h.Cfg.JWTExpiresInHours)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Gagal menerbitkan token.", "INTERNAL_ERROR", nil)
@@ -162,10 +174,10 @@ func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	emailNorm := strings.ToLower(strings.TrimSpace(req.Email))
-	if errs := validation.ValidateLogin(emailNorm, "placeholder-pass"); errs != nil && errs["email"] != "" {
+	emailNorm := validation.NormalizeEmail(req.Email)
+	if !validation.IsValidEmail(emailNorm) {
 		response.Error(w, http.StatusUnprocessableEntity, "Format email tidak valid.", "VALIDATION_ERROR", map[string]string{
-			"email": errs["email"],
+			"email": "Format email tidak valid (maksimal 120 karakter).",
 		})
 		return
 	}
@@ -230,8 +242,8 @@ func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	if rawToken == "" {
 		errs["token"] = "Token reset kata sandi wajib diisi."
 	}
-	if len(req.NewPassword) < 8 {
-		errs["newPassword"] = "Kata sandi baru minimal 8 karakter."
+	if pwMsg := validation.ValidatePassword(req.NewPassword); pwMsg != "" {
+		errs["newPassword"] = pwMsg
 	}
 	if len(errs) > 0 {
 		response.Error(w, http.StatusUnprocessableEntity, "Validasi atur ulang kata sandi gagal.", "VALIDATION_ERROR", errs)
@@ -359,17 +371,18 @@ func (h *AuthHandler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	emailNorm := strings.ToLower(strings.TrimSpace(info.Email))
+	emailNorm := validation.NormalizeEmail(info.Email)
 	fullName := strings.TrimSpace(info.Name)
 	if fullName == "" {
 		fullName = strings.Split(emailNorm, "@")[0]
 	}
 
+	isNewUser := false
 	var user models.User
 	err = h.Pool.QueryRow(r.Context(), `
 		SELECT id::text, full_name, email, phone, role, created_at
 		FROM users
-		WHERE google_sub = $1 OR email = $2
+		WHERE google_sub = $1 OR LOWER(email) = $2
 		LIMIT 1
 	`, info.Sub, emailNorm).Scan(&user.ID, &user.FullName, &user.Email, &user.Phone, &user.Role, &user.CreatedAt)
 	if err != nil {
@@ -377,19 +390,12 @@ func (h *AuthHandler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 			response.Error(w, http.StatusInternalServerError, "Gagal memeriksa akun Google.", "INTERNAL_ERROR", nil)
 			return
 		}
-		randPass := make([]byte, 24)
-		_, _ = rand.Read(randPass)
-		randHash, err := security.HashPassword(hex.EncodeToString(randPass))
-		if err != nil {
-			response.Error(w, http.StatusInternalServerError, "Gagal membuat kredensial akun.", "INTERNAL_ERROR", nil)
-			return
-		}
-
+		isNewUser = true
 		err = h.Pool.QueryRow(r.Context(), `
 			INSERT INTO users (full_name, email, password_hash, phone, role, google_sub)
-			VALUES ($1, $2, $3, '', 'CUSTOMER', $4)
+			VALUES ($1, $2, '!google-oauth-only', '', 'CUSTOMER', $3)
 			RETURNING id::text, full_name, email, phone, role, created_at
-		`, fullName, emailNorm, randHash, info.Sub).Scan(
+		`, fullName, emailNorm, info.Sub).Scan(
 			&user.ID, &user.FullName, &user.Email, &user.Phone, &user.Role, &user.CreatedAt,
 		)
 		if err != nil {
@@ -397,11 +403,13 @@ func (h *AuthHandler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
+		// Pertahankan role eksisting di database (termasuk ADMIN yang diset di Supabase)
 		_, _ = h.Pool.Exec(r.Context(), `
-			UPDATE users SET google_sub = COALESCE(google_sub, $2), updated_at = NOW() WHERE id::text = $1
+			UPDATE users SET google_sub = COALESCE(NULLIF(google_sub, ''), $2), updated_at = NOW() WHERE id::text = $1
 		`, user.ID, info.Sub)
 	}
 
+	user.HasGoogleAuth = true
 	token, err := security.IssueToken(h.Cfg.JWTSecret, user.ID, user.Role, h.Cfg.JWTExpiresInHours)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Gagal menerbitkan token.", "INTERNAL_ERROR", nil)
@@ -409,7 +417,8 @@ func (h *AuthHandler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.Success(w, http.StatusOK, "Login Google berhasil.", models.AuthPayload{
-		Token: token,
-		User:  user,
+		Token:     token,
+		User:      user,
+		IsNewUser: &isNewUser,
 	})
 }

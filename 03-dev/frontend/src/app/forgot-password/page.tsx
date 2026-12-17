@@ -91,9 +91,10 @@ export default function ForgotPasswordPage() {
             <Input
               label="Email Akun"
               type="email"
+              maxLength={120}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="nama@email.com"
+              placeholder="alamat@email.com"
             />
             <Button type="submit" variant="primary" fullWidth isLoading={isSubmitting}>
               KIRIM TAUTAN RESET

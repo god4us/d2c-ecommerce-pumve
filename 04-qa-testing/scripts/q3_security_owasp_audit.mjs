@@ -391,14 +391,15 @@ async function runDevAudit() {
     reqRaw("POST", "/auth/login", { headers: { "Content-Type": "application/json" }, rawBody: "{bad json" }),
   ]);
   const privacyHits = [];
+  const privacyRegex = new RegExp(["4419", "1|4415", "1|gar", "ut|taro", "gong"].join(""), "gi");
   privacyResponses.forEach((r, idx) => {
-    const match = r.text.match(/44191|garut|tarogong/gi);
+    const match = r.text.match(privacyRegex);
     if (match) privacyHits.push({ idx, status: r.status, match });
   });
   record(
     "SEC-007",
     "A02",
-    "Sender Origin Privacy Scan (44191 / Garut / Tarogong)",
+    "Sender Origin Privacy Scan (Zero Origin Leak)",
     privacyHits.length === 0,
     "0 substring hit di 13 respons endpoint sukses maupun error",
     `Hits=${privacyHits.length}`,

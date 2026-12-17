@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -184,12 +185,41 @@ func validateAdminProductPayload(req adminProductRequest) ([]adminProductImageIn
 	return nil, errs
 }
 
+func ensureUniqueProductSlug(ctx context.Context, tx pgx.Tx, rawSlug, productName, excludeID string) (string, error) {
+	base := validation.Slugify(rawSlug)
+	if base == "" {
+		base = validation.Slugify(productName)
+	}
+	if base == "" {
+		base = "produk"
+	}
+
+	candidate := base
+	for i := 2; i <= 25; i++ {
+		var exists bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM products
+				WHERE LOWER(slug) = LOWER($1)
+				  AND ($2 = '' OR id::text <> $2)
+			)
+		`, candidate, excludeID).Scan(&exists); err != nil {
+			return "", err
+		}
+		if !exists {
+			return candidate, nil
+		}
+		candidate = fmt.Sprintf("%s-%d", base, i)
+	}
+	return fmt.Sprintf("%s-%s", base, randomHex16()[:6]), nil
+}
+
 func (h *AdminHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	rows, err := h.Pool.Query(ctx, `
-		SELECT p.id::text, p.category_id::text, c.name, c.slug, p.name, p.slug,
-		       p.description, p.gender, COALESCE(p.cutting_type, ''), p.material_info,
-		       p.size_chart_json, p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
+		SELECT p.id::text, COALESCE(p.category_id::text, ''), COALESCE(c.name, ''), COALESCE(c.slug, ''), p.name, p.slug,
+		       COALESCE(p.description, ''), p.gender, COALESCE(p.cutting_type, ''), COALESCE(p.material_info, ''),
+		       COALESCE(p.size_chart_json, '[]'::jsonb), p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
 		       EXISTS(
 		         SELECT 1 FROM drop_campaign_products dcp
 		         JOIN drop_campaigns dc ON dc.id = dcp.drop_campaign_id
@@ -197,7 +227,7 @@ func (h *AdminHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 		       ) AS is_first_drop_eligible,
 		       p.created_at
 		FROM products p
-		JOIN categories c ON c.id = p.category_id
+		LEFT JOIN categories c ON c.id = p.category_id
 		ORDER BY p.created_at DESC
 	`)
 	if err != nil {
@@ -281,6 +311,18 @@ func (h *AdminHandler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		_ = tx.QueryRow(r.Context(), `SELECT id::text FROM categories ORDER BY sort_order ASC LIMIT 1`).Scan(&categoryUUID)
 	}
+	if categoryUUID == "" {
+		response.Error(w, http.StatusUnprocessableEntity, "Kategori produk belum tersedia.", "VALIDATION_ERROR", map[string]string{
+			"categoryId": "Pilih kategori produk yang valid.",
+		})
+		return
+	}
+
+	normalizedSlug, err := ensureUniqueProductSlug(r.Context(), tx, req.Slug, req.Name, "")
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "Gagal memvalidasi slug produk.", "INTERNAL_ERROR", nil)
+		return
+	}
 
 	var prodID string
 	err = tx.QueryRow(r.Context(), `
@@ -289,7 +331,7 @@ func (h *AdminHandler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 			material_info, size_chart_json, size_chart_template_id, base_price, weight_gram, is_active
 		) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, $8::jsonb, NULLIF($9, '')::uuid, $10, $11, $12)
 		RETURNING id::text
-	`, categoryUUID, strings.TrimSpace(req.Name), strings.TrimSpace(req.Slug), req.Description,
+	`, categoryUUID, strings.TrimSpace(req.Name), normalizedSlug, req.Description,
 		req.Gender, strings.TrimSpace(req.CuttingType), req.MaterialInfo, string(chartBytes),
 		tmplID, req.BasePrice, req.WeightGram, isActive,
 	).Scan(&prodID)
@@ -341,6 +383,7 @@ func (h *AdminHandler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 type adminProductPatchRequest struct {
 	CategoryID          *string                   `json:"categoryId"`
 	Name                *string                   `json:"name"`
+	Slug                *string                   `json:"slug"`
 	Description         *string                   `json:"description"`
 	Gender              *string                   `json:"gender"`
 	CuttingType         *string                   `json:"cuttingType"`
@@ -450,12 +493,28 @@ func (h *AdminHandler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if req.Slug != nil {
+		nextSlug, sErr := ensureUniqueProductSlug(r.Context(), tx, *req.Slug, cur.Name, prodID)
+		if sErr != nil {
+			response.Error(w, http.StatusInternalServerError, "Gagal memvalidasi slug produk.", "INTERNAL_ERROR", nil)
+			return
+		}
+		cur.Slug = nextSlug
+	} else if cur.Slug == "" || cur.Slug != validation.Slugify(cur.Slug) {
+		nextSlug, sErr := ensureUniqueProductSlug(r.Context(), tx, cur.Slug, cur.Name, prodID)
+		if sErr != nil {
+			response.Error(w, http.StatusInternalServerError, "Gagal memvalidasi slug produk.", "INTERNAL_ERROR", nil)
+			return
+		}
+		cur.Slug = nextSlug
+	}
+
 	_, err = tx.Exec(r.Context(), `
 		UPDATE products
-		SET category_id = $2, name = $3, description = $4, gender = $5, cutting_type = NULLIF($6, ''),
-		    material_info = $7, size_chart_template_id = NULLIF($8, '')::uuid, base_price = $9, weight_gram = $10, is_active = $11, updated_at = NOW()
+		SET category_id = $2, name = $3, slug = $4, description = $5, gender = $6, cutting_type = NULLIF($7, ''),
+		    material_info = $8, size_chart_template_id = NULLIF($9, '')::uuid, base_price = $10, weight_gram = $11, is_active = $12, updated_at = NOW()
 		WHERE id::text = $1
-	`, prodID, cur.CategoryID, cur.Name, cur.Description, cur.Gender, strings.TrimSpace(cur.CuttingType),
+	`, prodID, cur.CategoryID, cur.Name, cur.Slug, cur.Description, cur.Gender, strings.TrimSpace(cur.CuttingType),
 		cur.MaterialInfo, nextTmplID, cur.BasePrice, cur.WeightGram, cur.IsActive,
 	)
 	if err != nil {
@@ -576,9 +635,9 @@ func (h *AdminHandler) fetchProductByID(r *http.Request, prodID string) (models.
 	var p models.Product
 	var chartRaw []byte
 	err := h.Pool.QueryRow(r.Context(), `
-		SELECT p.id::text, p.category_id::text, c.name, c.slug, p.name, p.slug,
-		       p.description, p.gender, COALESCE(p.cutting_type, ''), p.material_info,
-		       p.size_chart_json, p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
+		SELECT p.id::text, COALESCE(p.category_id::text, ''), COALESCE(c.name, ''), COALESCE(c.slug, ''), p.name, p.slug,
+		       COALESCE(p.description, ''), p.gender, COALESCE(p.cutting_type, ''), COALESCE(p.material_info, ''),
+		       COALESCE(p.size_chart_json, '[]'::jsonb), p.size_chart_template_id::text, p.base_price, p.weight_gram, p.is_active,
 		       EXISTS(
 		         SELECT 1 FROM drop_campaign_products dcp
 		         JOIN drop_campaigns dc ON dc.id = dcp.drop_campaign_id
@@ -586,7 +645,7 @@ func (h *AdminHandler) fetchProductByID(r *http.Request, prodID string) (models.
 		       ) AS is_first_drop_eligible,
 		       p.created_at
 		FROM products p
-		JOIN categories c ON c.id = p.category_id
+		LEFT JOIN categories c ON c.id = p.category_id
 		WHERE p.id::text = $1
 	`, prodID).Scan(
 		&p.ID, &p.CategoryID, &p.CategoryName, &p.CategorySlug, &p.Name, &p.Slug,

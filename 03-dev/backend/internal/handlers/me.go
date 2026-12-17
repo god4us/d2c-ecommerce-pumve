@@ -45,10 +45,10 @@ func (h *MeHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 
 	var user models.User
 	err := h.Pool.QueryRow(r.Context(), `
-		SELECT id::text, full_name, email, phone, role, created_at
+		SELECT id::text, full_name, email, phone, role, (google_sub IS NOT NULL AND google_sub <> ''), created_at
 		FROM users
 		WHERE id = $1
-	`, userID).Scan(&user.ID, &user.FullName, &user.Email, &user.Phone, &user.Role, &user.CreatedAt)
+	`, userID).Scan(&user.ID, &user.FullName, &user.Email, &user.Phone, &user.Role, &user.HasGoogleAuth, &user.CreatedAt)
 	if err != nil {
 		response.Error(w, http.StatusNotFound, "Akun tidak ditemukan.", "USER_NOT_FOUND", nil)
 		return
@@ -75,14 +75,15 @@ func (h *MeHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	phoneNorm := validation.NormalizePhone(req.Phone)
 	var user models.User
 	err := h.Pool.QueryRow(r.Context(), `
 		UPDATE users
 		SET full_name = $2, phone = $3, updated_at = NOW()
 		WHERE id = $1
-		RETURNING id::text, full_name, email, phone, role, created_at
-	`, userID, strings.TrimSpace(req.FullName), strings.TrimSpace(req.Phone)).Scan(
-		&user.ID, &user.FullName, &user.Email, &user.Phone, &user.Role, &user.CreatedAt,
+		RETURNING id::text, full_name, email, phone, role, (google_sub IS NOT NULL AND google_sub <> ''), created_at
+	`, userID, strings.TrimSpace(req.FullName), phoneNorm).Scan(
+		&user.ID, &user.FullName, &user.Email, &user.Phone, &user.Role, &user.HasGoogleAuth, &user.CreatedAt,
 	)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Gagal memperbarui profil.", "INTERNAL_ERROR", nil)
@@ -175,7 +176,7 @@ func (h *MeHandler) CreateAddress(w http.ResponseWriter, r *http.Request) {
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING id::text, user_id::text, recipient_name, phone, province_name, city_name,
 		          district_name, postal_code, biteship_area_id, address_detail, is_primary, created_at
-	`, userID, strings.TrimSpace(req.RecipientName), strings.TrimSpace(req.Phone),
+	`, userID, strings.TrimSpace(req.RecipientName), validation.NormalizePhone(req.Phone),
 		strings.TrimSpace(req.ProvinceName), strings.TrimSpace(req.CityName), strings.TrimSpace(req.DistrictName),
 		strings.TrimSpace(req.PostalCode), strings.TrimSpace(req.BiteshipAreaID), strings.TrimSpace(req.AddressDetail),
 		makePrimary,
@@ -289,7 +290,7 @@ func (h *MeHandler) UpdateAddress(w http.ResponseWriter, r *http.Request) {
 		WHERE id = $1 AND user_id = $11
 		RETURNING id::text, user_id::text, recipient_name, phone, province_name, city_name,
 		          district_name, postal_code, biteship_area_id, address_detail, is_primary, created_at
-	`, cur.ID, strings.TrimSpace(cur.RecipientName), strings.TrimSpace(cur.Phone),
+	`, cur.ID, strings.TrimSpace(cur.RecipientName), validation.NormalizePhone(cur.Phone),
 		strings.TrimSpace(cur.ProvinceName), strings.TrimSpace(cur.CityName), strings.TrimSpace(cur.DistrictName),
 		strings.TrimSpace(cur.PostalCode), strings.TrimSpace(cur.BiteshipAreaID), strings.TrimSpace(cur.AddressDetail),
 		cur.IsPrimary, userID,
