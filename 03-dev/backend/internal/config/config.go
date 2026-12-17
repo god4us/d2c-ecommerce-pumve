@@ -103,11 +103,11 @@ func Load() Config {
 
 	postal := cleanEnv("BITESHIP_ORIGIN_POSTAL_CODE")
 
-	midtransKey := strings.TrimSpace(os.Getenv("MIDTRANS_SERVER_KEY"))
+	midtransKey := cleanEnv("MIDTRANS_SERVER_KEY")
 	if midtransKey == "" {
 		midtransKey = "SB-Mid-server-replace-me"
 	}
-	midtransProd := strings.EqualFold(strings.TrimSpace(os.Getenv("MIDTRANS_IS_PRODUCTION")), "true")
+	midtransProd := strings.EqualFold(cleanEnv("MIDTRANS_IS_PRODUCTION"), "true")
 
 	smtpPort := strings.TrimSpace(os.Getenv("SMTP_PORT"))
 	if smtpPort == "" {

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Check, CheckCircle2, Copy, Mail } from "lucide-react";
+import { Check, CheckCircle2, Clock, Copy, Mail, RefreshCw, XCircle } from "lucide-react";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { UnpaidOrderTopStrip } from "@/components/layout/UnpaidOrderTopStrip";
 import { OrderStatusBadge } from "@/components/order/OrderStatusBadge";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -24,8 +25,23 @@ export default function OrderSuccessPage() {
   const { refreshPendingOrder } = useCart();
   const [order, setOrder] = useState<Order | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [syncError, setSyncError] = useState("");
   const [notFound, setNotFound] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const isConfirmedPaid = (status?: string) =>
+    status === "PAID" || status === "PACKED" || status === "SHIPPED" || status === "DELIVERED";
+
+  const syncOnce = useCallback(async (): Promise<Order | null> => {
+    if (!orderCode) return null;
+    const updated = await orderService.syncPaymentStatus(orderCode);
+    await refreshPendingOrder();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("pumve:order-updated", { detail: updated }));
+    }
+    return updated;
+  }, [orderCode, refreshPendingOrder]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -41,22 +57,46 @@ export default function OrderSuccessPage() {
   useEffect(() => {
     if (!isAuthenticated || isAdmin || !orderCode) return;
     let active = true;
-    const loadAndSync = async () => {
+    const loadAndAutoVerify = async () => {
       setIsLoading(true);
+      setSyncError("");
       try {
-        let res = await orderService.getOrderByCode(orderCode);
-        if (res.status === "PENDING_PAYMENT") {
+        const initial = await orderService.getOrderByCode(orderCode);
+        if (!active) return;
+        setOrder(initial);
+        setIsLoading(false);
+
+        if (initial.status === "PENDING_PAYMENT") {
+          setIsVerifying(true);
           try {
-            res = await orderService.syncPaymentStatus(orderCode);
-            await refreshPendingOrder();
-            if (typeof window !== "undefined") {
-              window.dispatchEvent(new CustomEvent("pumve:order-updated", { detail: res }));
+            let latest = initial;
+            for (let attempt = 0; attempt < 2; attempt++) {
+              if (!active) return;
+              if (attempt > 0) {
+                await new Promise((resolve) => setTimeout(resolve, 1500));
+                if (!active) return;
+              }
+              try {
+                const synced = await syncOnce();
+                if (!active) return;
+                if (synced) {
+                  latest = synced;
+                  setOrder(synced);
+                  if (synced.status !== "PENDING_PAYMENT") {
+                    break;
+                  }
+                }
+              } catch {
+                // Tetap lanjutkan percobaan atau tampilkan status terakhir
+              }
             }
-          } catch {
-            // Abaikan bila status pembayaran belum terbarui; tampilkan data terbaru
+            if (active && latest.status !== "PENDING_PAYMENT") {
+              await refreshPendingOrder();
+            }
+          } finally {
+            if (active) setIsVerifying(false);
           }
         }
-        if (active) setOrder(res);
       } catch (err) {
         if (!active) return;
         if (err instanceof ApiError && err.status === 403) {
@@ -64,18 +104,37 @@ export default function OrderSuccessPage() {
           return;
         }
         setNotFound(true);
-      } finally {
-        if (active) setIsLoading(false);
+        setIsLoading(false);
       }
     };
+
     const t = setTimeout(() => {
-      void loadAndSync();
+      void loadAndAutoVerify();
     }, 0);
     return () => {
       active = false;
       clearTimeout(t);
     };
-  }, [isAdmin, isAuthenticated, orderCode, refreshPendingOrder, router]);
+  }, [isAdmin, isAuthenticated, orderCode, refreshPendingOrder, router, syncOnce]);
+
+  const handleManualVerify = async () => {
+    setIsVerifying(true);
+    setSyncError("");
+    try {
+      const latest = await syncOnce();
+      if (latest) {
+        setOrder(latest);
+      }
+    } catch (err) {
+      setSyncError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memeriksa status pembayaran. Silakan coba lagi."
+      );
+    } finally {
+      setIsVerifying(false);
+    }
+  };
 
   const handleCopy = async () => {
     if (!order) return;
@@ -88,8 +147,12 @@ export default function OrderSuccessPage() {
     }
   };
 
+  const paid = isConfirmedPaid(order?.status);
+  const cancelled = order?.status === "CANCELLED";
+
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-canvas)]">
+      <UnpaidOrderTopStrip />
       <Navbar activePath="/orders" />
 
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-12">
@@ -105,22 +168,67 @@ export default function OrderSuccessPage() {
         ) : (
           <div className="border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-6 md:p-8">
             <div className="flex items-center justify-between gap-3 border-b border-[var(--color-hairline)] pb-5">
-              <div className="flex items-center gap-2.5 text-[var(--color-success-fg)]">
-                <CheckCircle2 className="h-6 w-6" strokeWidth={1.5} />
-                <span className="font-mono text-xs font-semibold uppercase tracking-[0.06em]">
-                  PEMBAYARAN TERKONFIRMASI
-                </span>
-              </div>
+              {paid ? (
+                <div className="flex items-center gap-2.5 text-[var(--color-success-fg)]">
+                  <CheckCircle2 className="h-6 w-6" strokeWidth={1.5} />
+                  <span className="font-mono text-xs font-semibold uppercase tracking-[0.06em]">
+                    PEMBAYARAN TERKONFIRMASI
+                  </span>
+                </div>
+              ) : cancelled ? (
+                <div className="flex items-center gap-2.5 text-[var(--color-danger-fg)]">
+                  <XCircle className="h-6 w-6" strokeWidth={1.5} />
+                  <span className="font-mono text-xs font-semibold uppercase tracking-[0.06em]">
+                    PESANAN DIBATALKAN
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2.5 text-[var(--color-ink)]">
+                  {isVerifying ? (
+                    <RefreshCw className="h-5 w-5 animate-spin" strokeWidth={1.5} />
+                  ) : (
+                    <Clock className="h-5 w-5" strokeWidth={1.5} />
+                  )}
+                  <span className="font-mono text-xs font-semibold uppercase tracking-[0.06em]">
+                    MEMVERIFIKASI PEMBAYARAN...
+                  </span>
+                </div>
+              )}
               <OrderStatusBadge status={order.status} />
             </div>
 
-            <h1 className="font-display-section mt-5 text-[var(--color-ink)]">
-              TERIMA KASIH ATAS PESANAN ANDA
-            </h1>
-            <p className="mt-2 text-sm text-[var(--color-ink-secondary)]">
-              Pesanan Anda sedang dipersiapkan oleh studio PUMVE untuk proses pengemasan dan serah
-              terima kurir pengiriman.
-            </p>
+            {paid ? (
+              <>
+                <h1 className="font-display-section mt-5 text-[var(--color-ink)]">
+                  TERIMA KASIH ATAS PESANAN ANDA
+                </h1>
+                <p className="mt-2 text-sm text-[var(--color-ink-secondary)]">
+                  Pesanan Anda telah lunas dan sedang dipersiapkan oleh studio PUMVE untuk proses
+                  pengemasan serta pengiriman.
+                </p>
+              </>
+            ) : cancelled ? (
+              <>
+                <h1 className="font-display-section mt-5 text-[var(--color-ink)]">
+                  PESANAN DIBATALKAN
+                </h1>
+                <p className="mt-2 text-sm text-[var(--color-ink-secondary)]">
+                  Pesanan ini telah dibatalkan. Barang yang masih tersedia otomatis dikembalikan ke
+                  keranjang belanja Anda.
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="font-display-section mt-5 text-[var(--color-ink)]">
+                  {isVerifying ? "MEMVERIFIKASI PEMBAYARAN" : "MENUNGGU KONFIRMASI PEMBAYARAN"}
+                </h1>
+                <p className="mt-2 text-sm text-[var(--color-ink-secondary)]">
+                  {isVerifying
+                    ? "Sistem sedang memastikan status pelunasan transaksi Anda. Mohon tunggu sebentar..."
+                    : "Pembayaran masih menunggu konfirmasi akhir. Tekan tombol di bawah untuk memeriksa pembaruan status."}
+                </p>
+              </>
+            )}
 
             <div className="mt-6 border border-[var(--color-hairline)] bg-[var(--color-surface-muted)] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -150,24 +258,46 @@ export default function OrderSuccessPage() {
               </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-[var(--color-hairline)] pt-3 text-sm">
-                <span className="text-[var(--color-ink-secondary)]">Total Dibayar</span>
+                <span className="text-[var(--color-ink-secondary)]">
+                  {paid ? "Total Dibayar" : "Total Tagihan"}
+                </span>
                 <span className="text-base font-bold text-[var(--color-ink)] tabular-nums">
                   {formatIDR(order.totalAmount)}
                 </span>
               </div>
             </div>
 
-            <div className="mt-4 flex items-start gap-2.5 border border-[var(--color-hairline)] p-3.5 text-xs text-[var(--color-ink-secondary)]">
-              <Mail className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
-              <span>
-                Konfirmasi pelunasan beserta rincian faktur telah dikirimkan ke{" "}
-                <strong className="text-[var(--color-ink)]">{order.customerEmail}</strong>.
-              </span>
-            </div>
+            {paid ? (
+              <div className="mt-4 flex items-start gap-2.5 border border-[var(--color-hairline)] p-3.5 text-xs text-[var(--color-ink-secondary)]">
+                <Mail className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+                <span>
+                  Konfirmasi pelunasan beserta rincian faktur telah dikirimkan ke{" "}
+                  <strong className="text-[var(--color-ink)]">{order.customerEmail}</strong>.
+                </span>
+              </div>
+            ) : null}
+
+            {syncError ? (
+              <p role="alert" className="mt-4 text-xs font-medium text-[var(--color-danger-fg)]">
+                {syncError}
+              </p>
+            ) : null}
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              {!paid && !cancelled ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  fullWidth
+                  isLoading={isVerifying}
+                  onClick={() => void handleManualVerify()}
+                  className="flex-1"
+                >
+                  CEK STATUS PEMBAYARAN
+                </Button>
+              ) : null}
               <Link href={`/orders/${encodeURIComponent(order.orderCode)}`} className="flex-1">
-                <Button variant="primary" fullWidth>
+                <Button variant={paid || cancelled ? "primary" : "outline"} fullWidth>
                   LIHAT DETAIL PESANAN
                 </Button>
               </Link>

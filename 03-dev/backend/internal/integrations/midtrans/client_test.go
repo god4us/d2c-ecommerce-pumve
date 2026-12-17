@@ -85,3 +85,55 @@ func TestCreateSnapTransactionIncludesCallbacksFinish(t *testing.T) {
 		t.Fatalf("unexpected callbacks.finish: %v", callbacks["finish"])
 	}
 }
+
+
+func TestGetTransactionStatusBaseURLAndJSONStatusCodes(t *testing.T) {
+	sb := NewClient("  SB-Mid-server-trim-me\n", false)
+	if sb.CoreBaseURL != "https://api.sandbox.midtrans.com/v2" {
+		t.Fatalf("expected sandbox CoreBaseURL, got %s", sb.CoreBaseURL)
+	}
+	prod := NewClient("Mid-server-prod", true)
+	if prod.CoreBaseURL != "https://api.midtrans.com/v2" {
+		t.Fatalf("expected production CoreBaseURL, got %s", prod.CoreBaseURL)
+	}
+
+	var mode string
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusOK)
+		switch mode {
+		case "404":
+			_, _ = w.Write([]byte(`{"status_code":"404","status_message":"Transaction doesn't exist."}`))
+		case "401":
+			_, _ = w.Write([]byte(`{"status_code":"401","status_message":"Access denied."}`))
+		default:
+			_, _ = w.Write([]byte(`{"order_id":"ORD-1","status_code":"200","transaction_status":"settlement","fraud_status":"","gross_amount":"248500.00"}`))
+		}
+	}))
+	defer srv.Close()
+
+	sb.CoreBaseURL = srv.URL
+
+	mode = "404"
+	if _, _, err := sb.GetTransactionStatus(context.Background(), "ORD-1"); err == nil || err.Error() == "" {
+		t.Fatal("expected error for JSON status_code 404")
+	}
+
+	mode = "401"
+	if _, _, err := sb.GetTransactionStatus(context.Background(), "ORD-1"); err == nil {
+		t.Fatal("expected error for JSON status_code 401")
+	}
+
+	mode = "200"
+	st, _, err := sb.GetTransactionStatus(context.Background(), "ORD-1")
+	if err != nil {
+		t.Fatalf("unexpected error for settlement status: %v", err)
+	}
+	if gotAuth != "Basic U0ItTWlkLXNlcnZlci10cmltLW1lOg==" {
+		t.Fatalf("unexpected Basic auth header: %s", gotAuth)
+	}
+	if st.TransactionStatus != "settlement" || st.GrossAmount != "248500.00" {
+		t.Fatalf("unexpected parsed status: %+v", st)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -69,12 +70,24 @@ func NewClient(serverKey string, isProduction bool) *Client {
 }
 
 func (c *Client) IsMockMode() bool {
-	return c.ServerKey == "" || strings.HasPrefix(c.ServerKey, "SB-Mid-server-replace")
+	key := strings.TrimSpace(c.ServerKey)
+	return key == "" || strings.HasPrefix(key, "SB-Mid-server-replace")
 }
 
 func (c *Client) authHeader() string {
-	encoded := base64.StdEncoding.EncodeToString([]byte(c.ServerKey + ":"))
+	key := strings.TrimSpace(c.ServerKey)
+	encoded := base64.StdEncoding.EncodeToString([]byte(key + ":"))
 	return "Basic " + encoded
+}
+
+func (c *Client) effectiveCoreBaseURL() string {
+	if base := strings.TrimRight(strings.TrimSpace(c.CoreBaseURL), "/"); base != "" {
+		return base
+	}
+	if c.IsProduction {
+		return "https://api.midtrans.com/v2"
+	}
+	return "https://api.sandbox.midtrans.com/v2"
 }
 
 func (c *Client) CreateSnapTransaction(ctx context.Context, req SnapTransactionRequest) (SnapTransactionResponse, error) {
@@ -150,14 +163,18 @@ func (c *Client) CreateSnapTransaction(ctx context.Context, req SnapTransactionR
 	}, nil
 }
 
-var ErrAlreadyPaid = errors.New("transaction already settled in midtrans")
+var (
+	ErrAlreadyPaid         = errors.New("transaction already settled in midtrans")
+	ErrTransactionNotFound = errors.New("transaction not found in midtrans")
+	ErrUnauthorized        = errors.New("midtrans authentication failed")
+)
 
 func (c *Client) CancelTransaction(ctx context.Context, orderCode string) error {
 	if c.IsMockMode() {
 		return nil
 	}
 
-	endpoint := fmt.Sprintf("%s/%s/cancel", strings.TrimRight(c.CoreBaseURL, "/"), url.PathEscape(orderCode))
+	endpoint := fmt.Sprintf("%s/%s/cancel", c.effectiveCoreBaseURL(), url.PathEscape(orderCode))
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
 	if err != nil {
 		return err
@@ -180,7 +197,7 @@ func (c *Client) CancelTransaction(ctx context.Context, orderCode string) error 
 		if stErr == nil {
 			txStatus := strings.ToLower(strings.TrimSpace(st.TransactionStatus))
 			fraudStatus := strings.ToLower(strings.TrimSpace(st.FraudStatus))
-			if txStatus == "settlement" || (txStatus == "capture" && (fraudStatus == "accept" || fraudStatus == "")) {
+			if txStatus == "settlement" || (txStatus == "capture" && fraudStatus == "accept") {
 				return ErrAlreadyPaid
 			}
 		}
@@ -192,6 +209,7 @@ func (c *Client) CancelTransaction(ctx context.Context, orderCode string) error 
 type TransactionStatusResponse struct {
 	OrderID           string `json:"order_id"`
 	StatusCode        string `json:"status_code"`
+	StatusMessage     string `json:"status_message"`
 	GrossAmount       string `json:"gross_amount"`
 	TransactionID     string `json:"transaction_id"`
 	PaymentType       string `json:"payment_type"`
@@ -205,7 +223,7 @@ func (c *Client) GetTransactionStatus(ctx context.Context, orderCode string) (Tr
 		return TransactionStatusResponse{}, nil, nil
 	}
 
-	endpoint := fmt.Sprintf("%s/%s/status", strings.TrimRight(c.CoreBaseURL, "/"), url.PathEscape(orderCode))
+	endpoint := fmt.Sprintf("%s/%s/status", c.effectiveCoreBaseURL(), url.PathEscape(orderCode))
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return TransactionStatusResponse{}, nil, err
@@ -215,6 +233,7 @@ func (c *Client) GetTransactionStatus(ctx context.Context, orderCode string) (Tr
 
 	resp, err := c.HTTPClient.Do(httpReq)
 	if err != nil {
+		log.Printf("[midtrans-client] GetTransactionStatus order=%q endpoint=%q transport_err=%v", orderCode, endpoint, err)
 		return TransactionStatusResponse{}, nil, fmt.Errorf("midtrans status request failed: %w", err)
 	}
 	defer resp.Body.Close()
@@ -223,20 +242,38 @@ func (c *Client) GetTransactionStatus(ctx context.Context, orderCode string) (Tr
 	if err != nil {
 		return TransactionStatusResponse{}, nil, err
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return TransactionStatusResponse{}, nil, fmt.Errorf("midtrans status HTTP %d: %s", resp.StatusCode, string(body))
-	}
 
 	var parsed TransactionStatusResponse
+	if len(body) > 0 {
+		_ = json.Unmarshal(body, &parsed)
+	}
+
+	log.Printf(
+		"[midtrans-client] GetTransactionStatus order=%q http_status=%d status_code=%q transaction_status=%q fraud_status=%q payment_type=%q status_message=%q",
+		orderCode, resp.StatusCode, parsed.StatusCode, parsed.TransactionStatus, parsed.FraudStatus, parsed.PaymentType, parsed.StatusMessage,
+	)
+
+	if resp.StatusCode == http.StatusUnauthorized || strings.TrimSpace(parsed.StatusCode) == "401" {
+		return parsed, body, fmt.Errorf("%w: http=%d status_code=%s message=%s", ErrUnauthorized, resp.StatusCode, parsed.StatusCode, parsed.StatusMessage)
+	}
+	if resp.StatusCode == http.StatusNotFound || strings.TrimSpace(parsed.StatusCode) == "404" {
+		return parsed, body, fmt.Errorf("%w: http=%d status_code=%s message=%s", ErrTransactionNotFound, resp.StatusCode, parsed.StatusCode, parsed.StatusMessage)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return parsed, body, fmt.Errorf("midtrans status HTTP %d: %s", resp.StatusCode, string(body))
+	}
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		return TransactionStatusResponse{}, nil, fmt.Errorf("midtrans status decode failed: %w", err)
+		return TransactionStatusResponse{}, body, fmt.Errorf("midtrans status decode failed: %w", err)
+	}
+	if code := strings.TrimSpace(parsed.StatusCode); strings.HasPrefix(code, "5") {
+		return parsed, body, fmt.Errorf("midtrans upstream status_code %s: %s", code, parsed.StatusMessage)
 	}
 	return parsed, body, nil
 }
 
 // ComputeSignature menghitung digest SHA-512 hex lowercase dari order_id + status_code + gross_amount + server_key.
 func (c *Client) ComputeSignature(orderID, statusCode, grossAmount string) string {
-	raw := orderID + statusCode + grossAmount + c.ServerKey
+	raw := orderID + statusCode + grossAmount + strings.TrimSpace(c.ServerKey)
 	sum := sha512.Sum512([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }
