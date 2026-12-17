@@ -64,10 +64,10 @@ export default function AccountAddressesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-[0.04em] text-[var(--color-ink)]">
-            BUKU ALAMAT BITESHIP ({addresses.length})
+            BUKU ALAMAT PENGIRIMAN ({addresses.length})
           </h2>
           <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
-            Alamat terverifikasi Biteship untuk kalkulasi ongkos kirim otomatis saat checkout.
+            Alamat tersimpan untuk kalkulasi ongkos kirim otomatis saat checkout.
           </p>
         </div>
 

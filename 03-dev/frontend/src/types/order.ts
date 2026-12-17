@@ -73,6 +73,7 @@ export interface Order {
   expiresAt: string | null;
   paidAt: string | null;
   cancelledAt: string | null;
+  restoredToCart?: boolean;
   createdAt: string;
 }
 

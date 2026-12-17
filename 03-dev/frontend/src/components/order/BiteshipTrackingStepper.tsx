@@ -29,7 +29,7 @@ export function BiteshipTrackingStepper({ tracking }: BiteshipTrackingStepperPro
         <div className="flex items-center gap-2.5">
           <Truck className="h-4 w-4 text-[var(--color-ink)]" strokeWidth={1.5} aria-hidden="true" />
           <p className="font-mono text-xs font-semibold uppercase tracking-[0.04em] text-[var(--color-ink)] tabular-nums">
-            RESI BITESHIP: {tracking.courierCompany.toUpperCase()} • {tracking.trackingNumber}
+            NOMOR RESI: {tracking.courierCompany.toUpperCase()} • {tracking.trackingNumber}
           </p>
         </div>
 

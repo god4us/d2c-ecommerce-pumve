@@ -28,7 +28,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "PUMVE — Official D2C Streetwear Storefront",
   description:
-    "Platform belanja Direct-to-Consumer streetwear lokal Indonesia — Chapter 01 Obscura, First-Drop 50%, Biteship, dan Midtrans Snap.",
+    "Platform belanja Direct-to-Consumer streetwear lokal Indonesia — koleksi eksklusif dan First-Drop resmi dari studio PUMVE.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

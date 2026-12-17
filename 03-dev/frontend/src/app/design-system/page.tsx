@@ -127,10 +127,10 @@ export default function DesignSystemPreviewPage() {
 
             <div className="flex flex-col gap-4">
               <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[var(--color-ink-muted)]">
-                CMP-04 // FORM INPUT &amp; BITESHIP AUTOCOMPLETE (422 VALIDATION)
+                CMP-04 // FORM INPUT &amp; AREA AUTOCOMPLETE (VALIDATION)
               </h2>
               <Input
-                label="NOMOR WHATSAPP (CONTOH 422 ERROR)"
+                label="NOMOR WHATSAPP (CONTOH VALIDASI ERROR)"
                 defaultValue="0812-345"
                 error="Format nomor WhatsApp tidak valid (10–15 digit)."
               />
@@ -219,7 +219,7 @@ export default function DesignSystemPreviewPage() {
 
             <div>
               <h2 className="mb-3 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[var(--color-ink-muted)]">
-                CMP-09 // BITESHIP TRACKING STEPPER
+                CMP-09 // COURIER TRACKING STEPPER
               </h2>
               <BiteshipTrackingStepper
                 tracking={{

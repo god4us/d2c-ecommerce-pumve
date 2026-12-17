@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, CheckCircle2, Search, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { CartLineItem } from "@/components/cart/CartLineItem";
 import { OrderSummaryPanel } from "@/components/cart/OrderSummaryPanel";
@@ -35,6 +35,25 @@ export function GlobalOverlays() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Product[]>([]);
   const [cartError, setCartError] = useState("");
+  const [toastMessage, setToastMessage] = useState("");
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const custom = event as CustomEvent<{ message?: string }>;
+      const msg = custom.detail?.message;
+      if (msg) {
+        setToastMessage(msg);
+      }
+    };
+    window.addEventListener("pumve:toast", handler);
+    return () => window.removeEventListener("pumve:toast", handler);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = setTimeout(() => setToastMessage(""), 5000);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
 
   const handleClose = () => {
     setCartError("");
@@ -167,19 +186,19 @@ export function GlobalOverlays() {
       {/* OV03 — Product Size Chart Modal */}
       <SizeChartModal />
 
-      {/* OV04 — Biteship Address Form Modal */}
+      {/* OV04 — Address Form Modal */}
       <AddressFormModal />
 
       {/* OV05 — Self-Cancel Order Confirmation Dialog */}
       <CancelOrderModal />
 
-      {/* OV06 — Midtrans Snap Payment Gateway Modal */}
+      {/* OV06 — Payment Gateway Modal */}
       <MidtransSnapModal />
 
-      {/* OV07 — Checkout 409 Race Condition / Quota Exhausted Modal */}
+      {/* OV07 — Checkout Availability / Quota Notice Modal */}
       <CheckoutConflictModal />
 
-      {/* OV08 — Admin Product & SKU Variant Drawer */}
+      {/* OV08 — Admin Product & Variant Drawer */}
       <AdminProductDrawer />
 
       {/* OV09 — Admin Order Status & Input Resi Modal */}
@@ -386,6 +405,25 @@ export function GlobalOverlays() {
           </div>
         </div>
       </Modal>
+
+      {toastMessage ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-2.5 border border-[var(--color-border-strong)] bg-[var(--color-ink)] px-4 py-3 text-xs text-[var(--color-inverse)] shadow-lg"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+          <span className="flex-1 leading-relaxed">{toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => setToastMessage("")}
+            aria-label="Tutup notifikasi"
+            className="text-[#D4D4D4] hover:text-white cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+          </button>
+        </div>
+      ) : null}
     </>
   );
 }

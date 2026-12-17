@@ -141,6 +141,9 @@ func (h *WebhookHandler) processMidtransWebhook(
 			if err := ordersvc.CancelAndRestorePendingOrderTx(ctx, tx, orderID, dropCampaignID); err != nil {
 				return http.StatusInternalServerError, "Gagal membatalkan pesanan kadaluarsa.", "INTERNAL_ERROR", ""
 			}
+			if _, err := ordersvc.RestoreOrderItemsToCartTx(ctx, tx, userID, orderID); err != nil {
+				return http.StatusInternalServerError, "Gagal mengembalikan barang ke keranjang.", "INTERNAL_ERROR", ""
+			}
 			finalStatus = "CANCELLED"
 		}
 	}
@@ -281,14 +284,14 @@ func (h *WebhookHandler) SyncOrderPayment(w http.ResponseWriter, r *http.Request
 	if !h.Midtrans.IsMockMode() && order.Status == "PENDING_PAYMENT" {
 		st, rawBody, err := h.Midtrans.GetTransactionStatus(ctx, order.OrderCode)
 		if err != nil {
-			// Midtrans Core API mengembalikan HTTP 404 bila pelanggan menutup Snap sebelum memilih metode bayar
+			// Midtrans Core API mengembalikan HTTP 404 bila pelanggan menutup popup sebelum memilih metode bayar
 			if strings.Contains(err.Error(), "HTTP 404") {
 				log.Printf("[midtrans-sync] order=%s belum terdaftar di Midtrans (404), tetap PENDING_PAYMENT", order.OrderCode)
-				response.Success(w, http.StatusOK, "Menunggu penyelesaian pembayaran di Midtrans.", order)
+				response.Success(w, http.StatusOK, "Menunggu penyelesaian pembayaran.", order)
 				return
 			}
 			log.Printf("[midtrans-sync] order=%s status error=%v", order.OrderCode, err)
-			response.Error(w, http.StatusBadGateway, "Gagal memeriksa status pembayaran ke Midtrans.", "MIDTRANS_STATUS_ERROR", nil)
+			response.Error(w, http.StatusBadGateway, "Gagal memeriksa status pembayaran. Silakan coba lagi.", "MIDTRANS_STATUS_ERROR", nil)
 			return
 		}
 		gross := st.GrossAmount

@@ -137,7 +137,7 @@ export default function CheckoutPage() {
       setRatesError(
         err instanceof Error
           ? err.message
-          : "502: Layanan ongkir Biteship sedang timeout. Silakan coba lagi."
+          : "Layanan ongkos kirim sedang sibuk. Silakan coba lagi."
       );
     } finally {
       setIsLoadingRates(false);
@@ -157,7 +157,7 @@ export default function CheckoutPage() {
 
   const submitOrder = async (continueNormalPrice = false) => {
     if (!selectedAddressId || !selectedRate) {
-      setCheckoutError("Pilih alamat pengiriman dan layanan kurir Biteship terlebih dahulu.");
+      setCheckoutError("Pilih alamat pengiriman dan layanan kurir terlebih dahulu.");
       return;
     }
     setCheckoutError("");
@@ -251,7 +251,7 @@ export default function CheckoutPage() {
           </div>
         ) : (
           <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-            {/* Left Column: Address + Biteship Shipping + Edge Case Mock Panel */}
+            {/* Left Column: Address + Shipping + Edge Case Mock Panel */}
             <div className="flex flex-col gap-6 lg:col-span-7">
               {/* Shipping Address */}
               <section className="border border-[var(--color-hairline)] bg-[var(--color-surface)] p-5">
@@ -259,7 +259,7 @@ export default function CheckoutPage() {
                   <div className="flex items-center gap-2">
                     <MapPin className="h-4 w-4 text-[var(--color-ink)]" strokeWidth={1.5} />
                     <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--color-ink)]">
-                      1. ALAMAT PENGIRIMAN BITESHIP
+                      1. ALAMAT PENGIRIMAN
                     </h2>
                   </div>
                   <Button
@@ -287,7 +287,7 @@ export default function CheckoutPage() {
                       onClick={() => openOverlay("OV04")}
                       className="mt-3"
                     >
-                      + TAMBAH ALAMAT BITESHIP
+                      + TAMBAH ALAMAT PENGIRIMAN
                     </Button>
                   </div>
                 ) : (
@@ -345,7 +345,7 @@ export default function CheckoutPage() {
                 )}
               </section>
 
-              {/* Biteship Courier Selector */}
+              {/* Courier Selector */}
               <section className="border border-[var(--color-hairline)] bg-[var(--color-surface)] p-5">
                 <div className="flex items-center justify-between gap-2 border-b border-[var(--color-hairline)] pb-3">
                   <div className="flex items-center gap-2">
@@ -361,7 +361,7 @@ export default function CheckoutPage() {
 
                 {!selectedAddressId ? (
                   <p className="mt-4 text-xs text-[var(--color-ink-muted)]">
-                    Tambahkan dan pilih alamat terlebih dahulu untuk menghitung tarif Biteship.
+                    Tambahkan dan pilih alamat terlebih dahulu untuk menghitung tarif pengiriman.
                   </p>
                 ) : isLoadingRates ? (
                   <div className="mt-4 space-y-2">
@@ -448,7 +448,7 @@ export default function CheckoutPage() {
                           onChange={() => handleToggleFlag("simulateBiteship502")}
                           className="h-4 w-4 accent-[var(--color-ink)]"
                         />
-                        <span>Simulasikan 502 Biteship Timeout saat tarik tarif kurir</span>
+                        <span>Simulasikan gangguan layanan ongkos kirim</span>
                       </label>
                       <label className="flex items-center gap-2.5 cursor-pointer">
                         <input
@@ -457,7 +457,7 @@ export default function CheckoutPage() {
                           onChange={() => handleToggleFlag("simulateQuotaConflict")}
                           className="h-4 w-4 accent-[var(--color-ink)]"
                         />
-                        <span>Simulasikan 409 Kuota Promo 50% Penuh (memicu OV07)</span>
+                        <span>Simulasikan kuota promo 50% penuh</span>
                       </label>
                       <label className="flex items-center gap-2.5 cursor-pointer">
                         <input
@@ -466,7 +466,7 @@ export default function CheckoutPage() {
                           onChange={() => handleToggleFlag("simulateStockConflict")}
                           className="h-4 w-4 accent-[var(--color-ink)]"
                         />
-                        <span>Simulasikan 409 Stok SKU Habis (memicu OV07)</span>
+                        <span>Simulasikan stok varian habis</span>
                       </label>
                     </div>
                   ) : null}

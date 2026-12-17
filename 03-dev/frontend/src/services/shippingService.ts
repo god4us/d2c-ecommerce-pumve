@@ -24,7 +24,7 @@ export const shippingService = {
     if (db.flags.simulateBiteship502) {
       throw new ApiError({
         status: 502,
-        message: "Layanan ongkir Biteship sedang timeout. Silakan coba lagi.",
+        message: "Layanan ekspedisi sedang sibuk. Silakan coba lagi.",
         errorCode: "BITESHIP_UPSTREAM_TIMEOUT",
       });
     }

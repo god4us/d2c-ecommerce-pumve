@@ -666,7 +666,6 @@ func (h *AdminHandler) fetchProductByID(r *http.Request, prodID string) (models.
 
 func (h *AdminHandler) ListDrops(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	now := time.Now().UTC()
 	rows, err := h.Pool.Query(ctx, `
 		SELECT id::text, title, slug, poster_url, banner_url, description,
 		       launch_at, ends_at, discount_percent, max_quota, remaining_quota, max_qty_per_user, is_active
@@ -690,7 +689,6 @@ func (h *AdminHandler) ListDrops(w http.ResponseWriter, r *http.Request) {
 			response.Error(w, http.StatusInternalServerError, "Gagal membaca drop campaign.", "INTERNAL_ERROR", nil)
 			return
 		}
-		d.Status = computeDropStatus(d.LaunchAt, d.EndsAt, now)
 		d.ProductIDs = []string{}
 		drops = append(drops, d)
 	}
@@ -706,6 +704,7 @@ func (h *AdminHandler) ListDrops(w http.ResponseWriter, r *http.Request) {
 			}
 			pRows.Close()
 		}
+		enrichDropCampaign(ctx, h.Pool, &drops[i], nil)
 	}
 
 	response.Success(w, http.StatusOK, "Drop campaigns dimuat.", drops)
@@ -764,7 +763,7 @@ func (h *AdminHandler) CreateDrop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	d.Status = computeDropStatus(d.LaunchAt, d.EndsAt, time.Now().UTC())
+	enrichDropCampaign(r.Context(), h.Pool, &d, nil)
 	d.ProductIDs = req.ProductIDs
 	response.Success(w, http.StatusCreated, "Drop campaign berhasil dibuat.", d)
 }
@@ -832,7 +831,7 @@ func (h *AdminHandler) UpdateDrop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	d.Status = computeDropStatus(d.LaunchAt, d.EndsAt, time.Now().UTC())
+	enrichDropCampaign(r.Context(), h.Pool, &d, nil)
 	d.ProductIDs = req.ProductIDs
 	response.Success(w, http.StatusOK, "Drop campaign berhasil diperbarui.", d)
 }

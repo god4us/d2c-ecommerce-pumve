@@ -381,7 +381,7 @@ func (h *OrderHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		Items:                 rateItems,
 	})
 	if err != nil {
-		response.Error(w, http.StatusBadGateway, "Layanan ongkir Biteship sedang bermasalah. Silakan coba lagi.", "BITESHIP_UPSTREAM_TIMEOUT", nil)
+		response.Error(w, http.StatusBadGateway, "Layanan perhitungan ongkos kirim sedang sibuk. Silakan coba lagi.", "BITESHIP_UPSTREAM_TIMEOUT", nil)
 		return
 	}
 
@@ -700,7 +700,7 @@ func (h *OrderHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		Items: snapItems,
 	})
 	if err != nil {
-		response.Error(w, http.StatusBadGateway, "Gateway pembayaran Midtrans sedang timeout. Stok & kuota Anda tidak terpotong, silakan coba lagi.", "MIDTRANS_UPSTREAM_TIMEOUT", nil)
+		response.Error(w, http.StatusBadGateway, "Layanan pembayaran sedang sibuk. Keranjang Anda tidak berubah, silakan coba lagi.", "MIDTRANS_UPSTREAM_TIMEOUT", nil)
 		return
 	}
 
@@ -843,12 +843,29 @@ func (h *OrderHandler) CancelOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.Midtrans.CancelTransaction(ctx, orderCode); err != nil {
-		response.Error(w, http.StatusBadGateway, "Gagal membatalkan tagihan di Midtrans.", "MIDTRANS_CANCEL_FAILED", nil)
+		if errors.Is(err, midtrans.ErrAlreadyPaid) {
+			if _, uErr := tx.Exec(ctx, `
+				UPDATE orders
+				SET status = 'PAID', paid_at = COALESCE(paid_at, NOW()), expires_at = NULL, updated_at = NOW()
+				WHERE id::text = $1 AND status = 'PENDING_PAYMENT'
+			`, orderID); uErr == nil {
+				_ = tx.Commit(ctx)
+			}
+			response.Error(w, http.StatusConflict, "Pesanan ini sudah dibayar dan tidak dapat dibatalkan.", "ORDER_ALREADY_PAID", nil)
+			return
+		}
+		response.Error(w, http.StatusBadGateway, "Gagal membatalkan pesanan. Silakan coba lagi.", "MIDTRANS_CANCEL_FAILED", nil)
 		return
 	}
 
 	if err := ordersvc.CancelAndRestorePendingOrderTx(ctx, tx, orderID, dropCampaignID); err != nil {
 		response.Error(w, http.StatusInternalServerError, "Gagal membatalkan pesanan dan mengembalikan stok.", "INTERNAL_ERROR", nil)
+		return
+	}
+
+	restoredToCart, err := ordersvc.RestoreOrderItemsToCartTx(ctx, tx, ownerID, orderID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "Gagal mengembalikan barang ke keranjang.", "INTERNAL_ERROR", nil)
 		return
 	}
 
@@ -862,7 +879,12 @@ func (h *OrderHandler) CancelOrder(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusInternalServerError, "Pesanan dibatalkan tetapi gagal dimuat.", "INTERNAL_ERROR", nil)
 		return
 	}
-	response.Success(w, http.StatusOK, "Pesanan berhasil dibatalkan. Stok SKU dan kuota promo telah dikembalikan.", updated)
+	updated.RestoredToCart = restoredToCart
+	cancelMsg := "Pesanan dibatalkan. Barang telah dikembalikan ke keranjang Anda."
+	if !restoredToCart {
+		cancelMsg = "Pesanan berhasil dibatalkan."
+	}
+	response.Success(w, http.StatusOK, cancelMsg, updated)
 }
 
 func (h *OrderHandler) GetTracking(w http.ResponseWriter, r *http.Request) {
@@ -917,7 +939,7 @@ func (h *OrderHandler) GetTracking(w http.ResponseWriter, r *http.Request) {
 		order.CreatedAt,
 	)
 	if err != nil {
-		response.Error(w, http.StatusBadGateway, "Gagal mengambil status pelacakan Biteship.", "BITESHIP_TRACKING_ERROR", nil)
+		response.Error(w, http.StatusBadGateway, "Gagal memuat status pengiriman paket.", "BITESHIP_TRACKING_ERROR", nil)
 		return
 	}
 

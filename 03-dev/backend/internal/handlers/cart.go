@@ -163,7 +163,7 @@ func (h *CartHandler) AddItem(w http.ResponseWriter, r *http.Request) {
 	`, req.ProductVariantID).Scan(&stockQty, &size)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			response.Error(w, http.StatusNotFound, "Varian SKU tidak ditemukan.", "VARIANT_NOT_FOUND", nil)
+			response.Error(w, http.StatusNotFound, "Varian ukuran tidak ditemukan.", "VARIANT_NOT_FOUND", nil)
 			return
 		}
 		response.Error(w, http.StatusInternalServerError, "Gagal membaca varian.", "INTERNAL_ERROR", nil)

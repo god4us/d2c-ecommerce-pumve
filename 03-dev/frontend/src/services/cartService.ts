@@ -217,7 +217,7 @@ export const cartService = {
       );
       const variant = product?.variants.find((v) => v.id === productVariantId);
       if (!product || !variant) {
-        throw new ApiError({ status: 404, message: "Varian SKU tidak ditemukan." });
+        throw new ApiError({ status: 404, message: "Varian ukuran produk tidak ditemukan." });
       }
       if (variant.stockQty <= 0) {
         throw new ApiError({
@@ -254,7 +254,7 @@ export const cartService = {
     const db = getMockDb();
     const variant = db.products.flatMap((p) => p.variants).find((v) => v.id === productVariantId);
     if (!variant) {
-      throw new ApiError({ status: 404, message: "Varian SKU tidak ditemukan." });
+      throw new ApiError({ status: 404, message: "Varian ukuran produk tidak ditemukan." });
     }
     if (variant.stockQty <= 0) {
       throw new ApiError({

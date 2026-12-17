@@ -132,8 +132,17 @@ export default function AdminDropsPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <Flame className="h-4 w-4 text-[var(--color-ink)]" strokeWidth={1.5} />
                           <span className="rounded-[2px] bg-[var(--color-ink)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--color-inverse)]">
-                            {drop.status}
+                            {drop.status === "LIVE"
+                              ? "LIVE"
+                              : drop.status === "UPCOMING"
+                                ? "TERJADWAL"
+                                : "SELESAI"}
                           </span>
+                          {drop.isQuotaExhausted ? (
+                            <span className="rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--color-ink)]">
+                              KUOTA HABIS
+                            </span>
+                          ) : null}
                           {!drop.isActive ? (
                             <span className="rounded-[2px] border border-[var(--color-hairline)] px-2 py-0.5 font-mono text-xs text-[var(--color-ink-muted)]">
                               NONAKTIF

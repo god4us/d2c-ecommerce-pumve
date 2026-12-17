@@ -93,7 +93,7 @@ export function BiteshipAreaAutocomplete({
                 <div className="min-w-0">
                   <p className="font-medium text-[var(--color-ink)]">{area.name}</p>
                   <p className="font-mono text-xs text-[var(--color-ink-muted)] tabular-nums">
-                    Area ID: {area.id}
+                    {area.cityName}, {area.provinceName} • {area.postalCode}
                   </p>
                 </div>
               </button>

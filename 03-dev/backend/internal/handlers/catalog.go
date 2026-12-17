@@ -24,14 +24,103 @@ type CatalogHandler struct {
 	Pool *pgxpool.Pool
 }
 
-func computeDropStatus(launchAt, endsAt, now time.Time) string {
+func computeDropStatus(launchAt, endsAt, now time.Time, isActive bool) string {
+	if !isActive {
+		return "ENDED"
+	}
 	if now.Before(launchAt) {
 		return "UPCOMING"
 	}
-	if now.After(endsAt) {
+	if !now.Before(endsAt) {
 		return "ENDED"
 	}
 	return "LIVE"
+}
+
+func formatSoldOutDurationLabel(secs int64) string {
+	if secs < 0 {
+		secs = 0
+	}
+	if secs < 60 {
+		return "Habis dalam < 1 menit"
+	}
+	if secs < 3600 {
+		return fmt.Sprintf("Habis dalam %d menit", secs/60)
+	}
+	hours := secs / 3600
+	mins := (secs % 3600) / 60
+	if mins > 0 {
+		return fmt.Sprintf("Habis dalam %d jam %d menit", hours, mins)
+	}
+	return fmt.Sprintf("Habis dalam %d jam", hours)
+}
+
+func enrichDropCampaign(ctx context.Context, pool *pgxpool.Pool, camp *models.DropCampaign, products []models.Product) {
+	now := time.Now().UTC()
+	camp.Status = computeDropStatus(camp.LaunchAt, camp.EndsAt, now, camp.IsActive)
+	camp.IsEnded = camp.Status == "ENDED"
+	camp.IsQuotaExhausted = camp.MaxQuota > 0 && camp.RemainingQuota <= 0
+
+	if len(products) > 0 {
+		allSoldOut := true
+		for _, p := range products {
+			if !p.IsSoldOut {
+				allSoldOut = false
+				break
+			}
+		}
+		camp.IsAllProductsSoldOut = allSoldOut
+	} else if pool != nil && camp.ID != "" {
+		var prodCount int
+		var allZero bool
+		_ = pool.QueryRow(ctx, `
+			SELECT COUNT(*)::int,
+			       COALESCE(BOOL_AND(COALESCE((
+			         SELECT SUM(pv.stock_qty) FROM product_variants pv WHERE pv.product_id = p.id
+			       ), 0) <= 0), FALSE)
+			FROM drop_campaign_products dcp
+			JOIN products p ON p.id = dcp.product_id
+			WHERE dcp.drop_campaign_id = $1::uuid AND p.is_active = TRUE
+		`, camp.ID).Scan(&prodCount, &allZero)
+		camp.IsAllProductsSoldOut = prodCount > 0 && allZero
+	}
+
+	if camp.IsQuotaExhausted && pool != nil && camp.ID != "" {
+		var lastClaimedAt *time.Time
+		if err := pool.QueryRow(ctx, `
+			SELECT MAX(created_at)
+			FROM orders
+			WHERE drop_campaign_id = $1::uuid AND discount_amount > 0 AND status != 'CANCELLED'
+		`, camp.ID).Scan(&lastClaimedAt); err == nil && lastClaimedAt != nil {
+			diff := int64(lastClaimedAt.Sub(camp.LaunchAt).Seconds())
+			if diff < 0 {
+				diff = 0
+			}
+			camp.QuotaSoldOutInSeconds = &diff
+			camp.QuotaSoldOutLabel = formatSoldOutDurationLabel(diff)
+		}
+	}
+}
+
+func dropCampaignToSummary(camp models.DropCampaign, now time.Time) models.DropSummary {
+	return models.DropSummary{
+		ID:                    camp.ID,
+		Slug:                  camp.Slug,
+		Title:                 camp.Title,
+		PosterURL:             camp.PosterURL,
+		LaunchAt:              camp.LaunchAt,
+		EndsAt:                camp.EndsAt,
+		DiscountPercent:       camp.DiscountPercent,
+		MaxQuota:              camp.MaxQuota,
+		RemainingQuota:        camp.RemainingQuota,
+		ServerTime:            now,
+		Status:                camp.Status,
+		IsQuotaExhausted:      camp.IsQuotaExhausted,
+		IsEnded:               camp.IsEnded,
+		IsAllProductsSoldOut:  camp.IsAllProductsSoldOut,
+		QuotaSoldOutInSeconds: camp.QuotaSoldOutInSeconds,
+		QuotaSoldOutLabel:     camp.QuotaSoldOutLabel,
+	}
 }
 
 func hydrateProducts(ctx context.Context, pool *pgxpool.Pool, products []models.Product) ([]models.Product, error) {
@@ -152,7 +241,6 @@ func hydrateProducts(ctx context.Context, pool *pgxpool.Pool, products []models.
 }
 
 func findCurrentOrUpcomingDrop(ctx context.Context, pool *pgxpool.Pool) (*models.DropCampaign, error) {
-	now := time.Now().UTC()
 	var camp models.DropCampaign
 	err := pool.QueryRow(ctx, `
 		SELECT id::text, title, slug, poster_url, banner_url, description,
@@ -172,14 +260,64 @@ func findCurrentOrUpcomingDrop(ctx context.Context, pool *pgxpool.Pool) (*models
 		}
 		return nil, err
 	}
-	camp.Status = computeDropStatus(camp.LaunchAt, camp.EndsAt, now)
 	camp.ProductIDs = []string{}
+	enrichDropCampaign(ctx, pool, &camp, nil)
 	return &camp, nil
+}
+
+func findLastEndedDrop(ctx context.Context, pool *pgxpool.Pool) (*models.DropCampaign, error) {
+	var camp models.DropCampaign
+	err := pool.QueryRow(ctx, `
+		SELECT id::text, title, slug, poster_url, banner_url, description,
+		       launch_at, ends_at, discount_percent, max_quota, remaining_quota, max_qty_per_user, is_active
+		FROM drop_campaigns
+		WHERE is_active = TRUE AND ends_at <= NOW()
+		ORDER BY ends_at DESC, updated_at DESC
+		LIMIT 1
+	`).Scan(
+		&camp.ID, &camp.Title, &camp.Slug, &camp.PosterURL, &camp.BannerURL, &camp.Description,
+		&camp.LaunchAt, &camp.EndsAt, &camp.DiscountPercent, &camp.MaxQuota, &camp.RemainingQuota,
+		&camp.MaxQtyPerUser, &camp.IsActive,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	camp.ProductIDs = []string{}
+	enrichDropCampaign(ctx, pool, &camp, nil)
+	return &camp, nil
+}
+
+func findNextUpcomingDrop(ctx context.Context, pool *pgxpool.Pool, excludeID string) (*models.DropSummary, error) {
+	now := time.Now().UTC()
+	var camp models.DropCampaign
+	err := pool.QueryRow(ctx, `
+		SELECT id::text, title, slug, poster_url, banner_url, description,
+		       launch_at, ends_at, discount_percent, max_quota, remaining_quota, max_qty_per_user, is_active
+		FROM drop_campaigns
+		WHERE is_active = TRUE AND launch_at > NOW() AND ($1 = '' OR id::text <> $1)
+		ORDER BY launch_at ASC
+		LIMIT 1
+	`, excludeID).Scan(
+		&camp.ID, &camp.Title, &camp.Slug, &camp.PosterURL, &camp.BannerURL, &camp.Description,
+		&camp.LaunchAt, &camp.EndsAt, &camp.DiscountPercent, &camp.MaxQuota, &camp.RemainingQuota,
+		&camp.MaxQtyPerUser, &camp.IsActive,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	enrichDropCampaign(ctx, pool, &camp, nil)
+	summary := dropCampaignToSummary(camp, now)
+	return &summary, nil
 }
 
 func buildDropDetailPayload(ctx context.Context, pool *pgxpool.Pool, camp models.DropCampaign, userID string, hasUser bool) (models.DropDetailPayload, error) {
 	now := time.Now().UTC()
-	camp.Status = computeDropStatus(camp.LaunchAt, camp.EndsAt, now)
 	if camp.ProductIDs == nil {
 		camp.ProductIDs = []string{}
 	}
@@ -232,11 +370,15 @@ func buildDropDetailPayload(ctx context.Context, pool *pgxpool.Pool, camp models
 		return models.DropDetailPayload{}, err
 	}
 
+	enrichDropCampaign(ctx, pool, &camp, products)
+	nextUpcoming, _ := findNextUpcomingDrop(ctx, pool, camp.ID)
+
 	return models.DropDetailPayload{
-		Campaign:       camp,
-		ServerTime:     now,
-		UserHasClaimed: userHasClaimed,
-		Products:       products,
+		Campaign:         camp,
+		ServerTime:       now,
+		UserHasClaimed:   userHasClaimed,
+		NextUpcomingDrop: nextUpcoming,
+		Products:         products,
 	}, nil
 }
 
@@ -299,20 +441,18 @@ func (h *CatalogHandler) GetHome(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var dropSummary *models.DropSummary
+	var lastEndedDrop *models.DropSummary
+	var nextUpcomingDrop *models.DropSummary
 	if activeDrop, dropErr := findCurrentOrUpcomingDrop(ctx, h.Pool); dropErr == nil && activeDrop != nil {
-		dropSummary = &models.DropSummary{
-			ID:              activeDrop.ID,
-			Slug:            activeDrop.Slug,
-			Title:           activeDrop.Title,
-			PosterURL:       activeDrop.PosterURL,
-			LaunchAt:        activeDrop.LaunchAt,
-			EndsAt:          activeDrop.EndsAt,
-			DiscountPercent: activeDrop.DiscountPercent,
-			MaxQuota:        activeDrop.MaxQuota,
-			RemainingQuota:  activeDrop.RemainingQuota,
-			ServerTime:      now,
-			Status:          activeDrop.Status,
-		}
+		s := dropCampaignToSummary(*activeDrop, now)
+		dropSummary = &s
+		nextUpcomingDrop, _ = findNextUpcomingDrop(ctx, h.Pool, activeDrop.ID)
+	} else if endedDrop, endErr := findLastEndedDrop(ctx, h.Pool); endErr == nil && endedDrop != nil {
+		s := dropCampaignToSummary(*endedDrop, now)
+		lastEndedDrop = &s
+		nextUpcomingDrop, _ = findNextUpcomingDrop(ctx, h.Pool, endedDrop.ID)
+	} else {
+		nextUpcomingDrop, _ = findNextUpcomingDrop(ctx, h.Pool, "")
 	}
 
 	prodRows, err := h.Pool.Query(ctx, `
@@ -364,6 +504,8 @@ func (h *CatalogHandler) GetHome(w http.ResponseWriter, r *http.Request) {
 		HeroBanner:        heroBanner,
 		Banners:           banners,
 		ActiveDropSummary: dropSummary,
+		LastEndedDrop:     lastEndedDrop,
+		NextUpcomingDrop:  nextUpcomingDrop,
 		FeaturedProducts:  featured,
 	})
 }
@@ -374,6 +516,13 @@ func (h *CatalogHandler) GetActiveDrop(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Gagal memeriksa kampanye First-Drop aktif.", "INTERNAL_ERROR", nil)
 		return
+	}
+	if camp == nil {
+		camp, err = findLastEndedDrop(ctx, h.Pool)
+		if err != nil {
+			response.Error(w, http.StatusInternalServerError, "Gagal memeriksa kampanye First-Drop.", "INTERNAL_ERROR", nil)
+			return
+		}
 	}
 	if camp == nil {
 		response.Success(w, http.StatusOK, "Belum ada kampanye First-Drop aktif.", nil)

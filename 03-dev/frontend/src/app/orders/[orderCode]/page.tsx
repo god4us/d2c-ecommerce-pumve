@@ -224,7 +224,7 @@ export default function OrderDetailPage() {
                           })
                         }
                       >
-                        LANJUTKAN PEMBAYARAN (MIDTRANS)
+                        LANJUTKAN PEMBAYARAN
                       </Button>
                       <Button
                         type="button"
@@ -253,7 +253,7 @@ export default function OrderDetailPage() {
                 </section>
               ) : null}
 
-              {/* SHIPPED / DELIVERED Biteship Tracking */}
+              {/* SHIPPED / DELIVERED Courier Tracking */}
               {(order.status === "SHIPPED" || order.status === "DELIVERED") && tracking ? (
                 <BiteshipTrackingStepper tracking={tracking} />
               ) : null}

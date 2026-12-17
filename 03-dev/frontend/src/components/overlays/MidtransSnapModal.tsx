@@ -38,8 +38,8 @@ type PaymentChannel = "QRIS" | "VA_BCA" | "VA_MANDIRI" | "GOPAY";
 
 export function MidtransSnapModal() {
   const router = useRouter();
-  const { activeOverlay, payload, closeOverlay } = useOverlay();
-  const { refreshPendingOrder } = useCart();
+  const { activeOverlay, payload, closeOverlay, openOverlay } = useOverlay();
+  const { refreshCart, refreshPendingOrder } = useCart();
 
   const isOpen = activeOverlay === "OV06";
   const order = (payload?.order as Order | undefined) ?? undefined;
@@ -133,18 +133,24 @@ export function MidtransSnapModal() {
           })();
         },
         onError: () => {
-          setError("Pembayaran Midtrans Snap gagal diproses. Silakan coba lagi.");
+          void (async () => {
+            await syncAndNotify(false);
+            await Promise.all([refreshCart(), refreshPendingOrder()]);
+            setError(
+              "Pembayaran tidak dapat diproses saat ini. Anda dapat mencoba lagi atau kembali ke keranjang belanja."
+            );
+          })();
         },
         onClose: () => {
           void (async () => {
             const latest = await syncAndNotify(false);
-            await refreshPendingOrder();
+            await Promise.all([refreshCart(), refreshPendingOrder()]);
             if (latest?.status === "PAID") {
               closeOverlay();
               router.push(`/orders/${encodeURIComponent(order.orderCode)}/success`);
               return;
             }
-            setError("Jendela Midtrans Snap ditutup sebelum pembayaran selesai.");
+            setError("Jendela pembayaran ditutup sebelum transaksi selesai.");
           })();
         },
       });
@@ -160,12 +166,18 @@ export function MidtransSnapModal() {
     router.push(`/orders/${encodeURIComponent(order.orderCode)}?state=pending`);
   };
 
+  const handleBackToCart = async () => {
+    await refreshCart();
+    closeOverlay();
+    openOverlay("OV01");
+  };
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={closeOverlay}
-      title="MIDTRANS SNAP GATEWAY"
-      subtitle={`Order #${order.orderCode}`}
+      title="PEMBAYARAN PESANAN"
+      subtitle={`Pesanan #${order.orderCode}`}
       maxWidthClass="max-w-md"
     >
       <div className="flex flex-col gap-4">
@@ -218,17 +230,39 @@ export function MidtransSnapModal() {
           <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--color-success-fg)]" strokeWidth={1.5} />
           <span>
             {USE_MOCK
-              ? "Mode Mock Sandbox aktif — klik Simulasi Bayar Lunas untuk menyelesaikan transaksi."
+              ? "Mode simulasi aktif — klik Simulasi Bayar Lunas untuk menyelesaikan transaksi."
               : HAS_REAL_CLIENT_KEY
-                ? "Terhubung ke Midtrans Snap resmi — pembayaran diverifikasi via webhook SHA-512."
-                : "Mode Local Sandbox Dev — konfirmasi mengirim webhook SHA-512 resmi ke backend Go."}
+                ? "Koneksi pembayaran terenkripsi — status pesanan otomatis diperbarui setelah pembayaran selesai."
+                : "Mode pengembangan lokal — konfirmasi untuk menandai pesanan telah dibayar."}
           </span>
         </div>
 
         {error ? (
-          <p role="alert" className="text-xs font-medium text-[var(--color-danger-fg)]">
-            {error}
-          </p>
+          <div className="flex flex-col gap-2 border border-[var(--color-danger-fg)]/30 bg-[var(--color-danger-bg)] p-3">
+            <p role="alert" className="text-xs font-medium text-[var(--color-danger-fg)]">
+              {error}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {!USE_MOCK && HAS_REAL_CLIENT_KEY ? (
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="secondary"
+                  onClick={handleMidtransSnapPay}
+                >
+                  COBA BAYAR LAGI
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                size="compact"
+                variant="outline"
+                onClick={() => void handleBackToCart()}
+              >
+                KEMBALI KE KERANJANG
+              </Button>
+            </div>
+          </div>
         ) : null}
 
         <div className="flex flex-col gap-2">
@@ -240,7 +274,7 @@ export function MidtransSnapModal() {
               disabled={!snapScriptReady && !order.payment?.redirectUrl}
               onClick={handleMidtransSnapPay}
             >
-              BAYAR DENGAN MIDTRANS SNAP
+              BAYAR SEKARANG
             </Button>
           ) : (
             <Button
@@ -252,7 +286,7 @@ export function MidtransSnapModal() {
             >
               {USE_MOCK
                 ? `SIMULASI BAYAR LUNAS (${channel})`
-                : `KONFIRMASI BAYAR LUNAS (SANDBOX DEV)`}
+                : "KONFIRMASI BAYAR LUNAS"}
             </Button>
           )}
 

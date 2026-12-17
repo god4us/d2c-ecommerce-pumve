@@ -197,6 +197,7 @@ func main() {
 
 				adm.Get("/admin/hero", adminH.GetHero)
 				adm.Put("/admin/hero", adminH.UpdateHero)
+				adm.Patch("/admin/hero", adminH.UpdateHero)
 
 				adm.Get("/admin/banners", adminH.ListBanners)
 				adm.Post("/admin/banners", adminH.UpsertBanner)

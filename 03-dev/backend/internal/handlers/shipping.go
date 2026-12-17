@@ -30,11 +30,11 @@ func (h *ShippingHandler) SearchAreas(w http.ResponseWriter, r *http.Request) {
 
 	areas, err := h.Biteship.SearchAreas(r.Context(), q)
 	if err != nil {
-		response.Error(w, http.StatusBadGateway, "Gagal mengambil data area Biteship.", "BITESHIP_UPSTREAM_ERROR", nil)
+		response.Error(w, http.StatusBadGateway, "Gagal memuat daftar kecamatan dan kode pos.", "BITESHIP_UPSTREAM_ERROR", nil)
 		return
 	}
 
-	response.Success(w, http.StatusOK, "Daftar area Biteship dimuat.", areas)
+	response.Success(w, http.StatusOK, "Daftar area pengiriman dimuat.", areas)
 }
 
 func (h *ShippingHandler) GetRates(w http.ResponseWriter, r *http.Request) {
@@ -135,9 +135,9 @@ func (h *ShippingHandler) GetRates(w http.ResponseWriter, r *http.Request) {
 		Items:                 rateItems,
 	})
 	if err != nil {
-		response.Error(w, http.StatusBadGateway, "Layanan ongkir Biteship sedang bermasalah atau timeout. Silakan coba lagi.", "BITESHIP_UPSTREAM_TIMEOUT", nil)
+		response.Error(w, http.StatusBadGateway, "Layanan perhitungan ongkos kirim sedang sibuk. Silakan coba lagi.", "BITESHIP_UPSTREAM_TIMEOUT", nil)
 		return
 	}
 
-	response.Success(w, http.StatusOK, "Tarif pengiriman Biteship dimuat.", rates)
+	response.Success(w, http.StatusOK, "Tarif pengiriman dimuat.", rates)
 }

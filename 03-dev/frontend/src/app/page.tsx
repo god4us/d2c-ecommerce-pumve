@@ -73,16 +73,22 @@ export default function HomePage() {
     heroBanner?.imageUrl || heroBanner?.imageDesktopUrl || "/images/editorial/p1_w001.png";
 
   const activeDrop = home?.activeDropSummary ?? null;
+  const lastEndedDrop = home?.lastEndedDrop ?? null;
   const featuredProducts = home?.featuredProducts ?? [];
 
-  const secondaryHeroHref = activeDrop
+  const isActiveLiveOrUpcoming =
+    activeDrop && activeDrop.status !== "ENDED" && !activeDrop.isEnded;
+
+  const secondaryHeroHref = isActiveLiveOrUpcoming
     ? `/drops/${encodeURIComponent(activeDrop.slug)}`
     : "/lookbook";
-  const secondaryHeroLabel = activeDrop
+  const secondaryHeroLabel = isActiveLiveOrUpcoming
     ? activeDrop.status === "LIVE"
-      ? activeDrop.discountPercent > 0
-        ? `FIRST DROP -${activeDrop.discountPercent}%`
-        : "LIHAT FIRST DROP"
+      ? activeDrop.isQuotaExhausted
+        ? "LIHAT KOLEKSI DROP"
+        : activeDrop.discountPercent > 0
+          ? `FIRST DROP -${activeDrop.discountPercent}%`
+          : "LIHAT FIRST DROP"
       : activeDrop.discountPercent > 0
         ? `UPCOMING DROP -${activeDrop.discountPercent}%`
         : "UPCOMING DROP"
@@ -142,7 +148,7 @@ export default function HomePage() {
           <section className="mx-auto w-full max-w-[1280px] px-4 pt-8 md:px-6 md:pt-12">
             <div className="h-56 animate-pulse border border-[var(--color-hairline)] bg-[var(--color-surface-muted)]" />
           </section>
-        ) : activeDrop ? (
+        ) : isActiveLiveOrUpcoming ? (
           <section className="mx-auto w-full max-w-[1280px] px-4 pt-8 md:px-6 md:pt-12">
             <div className="grid grid-cols-1 border border-[var(--color-border-strong)] bg-[#0A0A0A] text-[#F4F2ED] md:grid-cols-12">
               <div className="relative min-h-[240px] border-b border-[#262626] bg-[#141414] md:col-span-4 md:min-h-full md:border-b-0 md:border-r">
@@ -160,12 +166,22 @@ export default function HomePage() {
                   <BrandLogo variant="capsule" placement="custom" />
                   <div>
                     <p className="font-mono text-xs uppercase tracking-[0.08em] text-[#D4D4D4]">
-                      {activeDrop.status === "LIVE" ? "• Sedang Berlangsung" : "Rilis Mendatang"} •{" "}
-                      {formatDateWIB(activeDrop.launchAt)}
+                      {activeDrop.status === "LIVE"
+                        ? activeDrop.isQuotaExhausted
+                          ? "• Kuota Promo Terpenuhi"
+                          : "• Sedang Berlangsung"
+                        : "Rilis Mendatang"}{" "}
+                      • {formatDateWIB(activeDrop.launchAt)}
                     </p>
                     <h2 className="font-display-section mt-2 text-[#F4F2ED]">
                       {activeDrop.title}
                     </h2>
+                    {activeDrop.isQuotaExhausted && activeDrop.status === "LIVE" ? (
+                      <p className="mt-2 text-xs leading-relaxed text-[#D4D4D4]">
+                        {activeDrop.quotaSoldOutLabel ||
+                          "Kuota promo 50% telah habis. Anda tetap dapat berbelanja dengan harga normal."}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
@@ -197,6 +213,51 @@ export default function HomePage() {
                   maxQtyPerUser={1}
                   inverted
                 />
+              </div>
+            </div>
+          </section>
+        ) : lastEndedDrop ? (
+          <section className="mx-auto w-full max-w-[1280px] px-4 pt-8 md:px-6 md:pt-12">
+            <div className="grid grid-cols-1 border border-[var(--color-border-strong)] bg-[#0A0A0A] text-[#F4F2ED] md:grid-cols-12">
+              <div className="relative min-h-[220px] border-b border-[#262626] bg-[#141414] md:col-span-4 md:min-h-full md:border-b-0 md:border-r">
+                <Image
+                  src={lastEndedDrop.posterUrl || "/images/editorial/p1_w001.png"}
+                  alt={lastEndedDrop.title}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 33vw"
+                  className="object-cover opacity-60 grayscale"
+                />
+                <span className="absolute left-3 top-3 border border-[#F4F2ED]/40 bg-[#0A0A0A]/90 px-2.5 py-1 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[#F4F2ED]">
+                  EVENT BERAKHIR
+                </span>
+              </div>
+
+              <div className="flex flex-col justify-between gap-5 p-6 md:col-span-8 md:p-7">
+                <div className="flex flex-col items-start gap-2">
+                  <p className="font-mono text-xs uppercase tracking-[0.08em] text-[#D4D4D4]">
+                    DROP TELAH SELESAI • BERAKHIR {formatDateWIB(lastEndedDrop.endsAt)}
+                  </p>
+                  <h2 className="font-display-section text-[#F4F2ED]">{lastEndedDrop.title}</h2>
+                  <p className="max-w-xl text-xs leading-relaxed text-[#D4D4D4]">
+                    {lastEndedDrop.quotaSoldOutLabel ||
+                      "Periode rilis terbatas ini telah selesai. Jelajahi koleksi reguler studio kami yang tersedia."}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href={`/drops/${encodeURIComponent(lastEndedDrop.slug)}`}>
+                    <Button variant="inverseOutline">LIHAT DETAIL DROP</Button>
+                  </Link>
+                  <Link href="/catalog">
+                    <Button
+                      variant="secondary"
+                      className="bg-[var(--color-surface)] text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+                    >
+                      <span>JELAJAHI KATALOG</span>
+                      <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+                    </Button>
+                  </Link>
+                </div>
               </div>
             </div>
           </section>

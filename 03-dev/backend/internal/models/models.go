@@ -149,49 +149,62 @@ type HeroBannerConfig struct {
 }
 
 type DropSummary struct {
-	ID              string    `json:"id"`
-	Slug            string    `json:"slug"`
-	Title           string    `json:"title"`
-	PosterURL       string    `json:"posterUrl"`
-	LaunchAt        time.Time `json:"launchAt"`
-	EndsAt          time.Time `json:"endsAt"`
-	DiscountPercent int       `json:"discountPercent"`
-	MaxQuota        int       `json:"maxQuota"`
-	RemainingQuota  int       `json:"remainingQuota"`
-	ServerTime      time.Time `json:"serverTime"`
-	Status          string    `json:"status"`
+	ID                    string    `json:"id"`
+	Slug                  string    `json:"slug"`
+	Title                 string    `json:"title"`
+	PosterURL             string    `json:"posterUrl"`
+	LaunchAt              time.Time `json:"launchAt"`
+	EndsAt                time.Time `json:"endsAt"`
+	DiscountPercent       int       `json:"discountPercent"`
+	MaxQuota              int       `json:"maxQuota"`
+	RemainingQuota        int       `json:"remainingQuota"`
+	ServerTime            time.Time `json:"serverTime"`
+	Status                string    `json:"status"`
+	IsQuotaExhausted      bool      `json:"isQuotaExhausted"`
+	IsEnded               bool      `json:"isEnded"`
+	IsAllProductsSoldOut  bool      `json:"isAllProductsSoldOut"`
+	QuotaSoldOutInSeconds *int64    `json:"quotaSoldOutInSeconds,omitempty"`
+	QuotaSoldOutLabel     string    `json:"quotaSoldOutLabel,omitempty"`
 }
 
 type HomePayload struct {
 	HeroBanner        *EditorialBanner  `json:"heroBanner"`
 	Banners           []EditorialBanner `json:"banners"`
 	ActiveDropSummary *DropSummary      `json:"activeDropSummary"`
+	LastEndedDrop     *DropSummary      `json:"lastEndedDrop,omitempty"`
+	NextUpcomingDrop  *DropSummary      `json:"nextUpcomingDrop,omitempty"`
 	FeaturedProducts  []Product         `json:"featuredProducts"`
 }
 
 type DropCampaign struct {
-	ID              string    `json:"id"`
-	Title           string    `json:"title"`
-	Slug            string    `json:"slug"`
-	PosterURL       string    `json:"posterUrl"`
-	BannerURL       string    `json:"bannerUrl"`
-	Description     string    `json:"description"`
-	LaunchAt        time.Time `json:"launchAt"`
-	EndsAt          time.Time `json:"endsAt"`
-	DiscountPercent int       `json:"discountPercent"`
-	MaxQuota        int       `json:"maxQuota"`
-	RemainingQuota  int       `json:"remainingQuota"`
-	MaxQtyPerUser   int       `json:"maxQtyPerUser"`
-	Status          string    `json:"status"`
-	IsActive        bool      `json:"isActive"`
-	ProductIDs      []string  `json:"productIds"`
+	ID                    string    `json:"id"`
+	Title                 string    `json:"title"`
+	Slug                  string    `json:"slug"`
+	PosterURL             string    `json:"posterUrl"`
+	BannerURL             string    `json:"bannerUrl"`
+	Description           string    `json:"description"`
+	LaunchAt              time.Time `json:"launchAt"`
+	EndsAt                time.Time `json:"endsAt"`
+	DiscountPercent       int       `json:"discountPercent"`
+	MaxQuota              int       `json:"maxQuota"`
+	RemainingQuota        int       `json:"remainingQuota"`
+	MaxQtyPerUser         int       `json:"maxQtyPerUser"`
+	Status                string    `json:"status"`
+	IsActive              bool      `json:"isActive"`
+	IsQuotaExhausted      bool      `json:"isQuotaExhausted"`
+	IsEnded               bool      `json:"isEnded"`
+	IsAllProductsSoldOut  bool      `json:"isAllProductsSoldOut"`
+	QuotaSoldOutInSeconds *int64    `json:"quotaSoldOutInSeconds,omitempty"`
+	QuotaSoldOutLabel     string    `json:"quotaSoldOutLabel,omitempty"`
+	ProductIDs            []string  `json:"productIds"`
 }
 
 type DropDetailPayload struct {
-	Campaign       DropCampaign `json:"campaign"`
-	ServerTime     time.Time    `json:"serverTime"`
-	UserHasClaimed bool         `json:"userHasClaimed"`
-	Products       []Product    `json:"products"`
+	Campaign         DropCampaign `json:"campaign"`
+	ServerTime       time.Time    `json:"serverTime"`
+	UserHasClaimed   bool         `json:"userHasClaimed"`
+	NextUpcomingDrop *DropSummary `json:"nextUpcomingDrop,omitempty"`
+	Products         []Product    `json:"products"`
 }
 
 type CartItem struct {
@@ -310,6 +323,7 @@ type Order struct {
 	ExpiresAt               *time.Time           `json:"expiresAt"`
 	PaidAt                  *time.Time           `json:"paidAt"`
 	CancelledAt             *time.Time           `json:"cancelledAt"`
+	RestoredToCart          bool                 `json:"restoredToCart,omitempty"`
 	CreatedAt               time.Time            `json:"createdAt"`
 }
 

@@ -11,7 +11,7 @@ import type { Order } from "@/types/order";
 
 export function CancelOrderModal() {
   const { activeOverlay, payload, closeOverlay } = useOverlay();
-  const { refreshPendingOrder } = useCart();
+  const { refreshCart, refreshPendingOrder } = useCart();
   const isOpen = activeOverlay === "OV05";
 
   const orderCode = typeof payload?.orderCode === "string" ? payload.orderCode : "";
@@ -27,12 +27,19 @@ export function CancelOrderModal() {
     setError("");
     try {
       const cancelled = await orderService.cancelOrder(orderCode);
-      await refreshPendingOrder();
+      await Promise.all([refreshCart(), refreshPendingOrder()]);
       onCancelled?.(cancelled);
       window.dispatchEvent(new CustomEvent("pumve:order-updated", { detail: cancelled }));
+      window.dispatchEvent(
+        new CustomEvent("pumve:toast", {
+          detail: {
+            message: "Pesanan dibatalkan. Barang telah dikembalikan ke keranjang Anda.",
+          },
+        })
+      );
       closeOverlay();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal membatalkan pesanan.");
+      setError(err instanceof Error ? err.message : "Gagal membatalkan pesanan. Silakan coba lagi.");
     } finally {
       setIsLoading(false);
     }
@@ -50,11 +57,9 @@ export function CancelOrderModal() {
         <div className="flex items-start gap-3 border border-[var(--color-warning-fg)]/30 bg-[var(--color-warning-bg)] p-3.5 text-xs text-[var(--color-warning-fg)]">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
           <p className="leading-relaxed">
-            Pembatalan bersifat permanen. Seluruh stok varian SKU yang terkunci akan segera
-            dikembalikan ke katalog
             {promoApplied
-              ? ", beserta 1 slot kuota promo First-Drop 50% akan dilepas kembali."
-              : "."}
+              ? "Pesanan yang dibatalkan tidak dapat dikembalikan dan potongan promo tidak lagi terikat. Barang akan otomatis dikembalikan ke keranjang Anda."
+              : "Pesanan yang dibatalkan tidak dapat dikembalikan, namun barang Anda akan otomatis masuk kembali ke keranjang."}
           </p>
         </div>
 

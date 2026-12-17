@@ -21,15 +21,6 @@ export default function FirstDropSlugPage() {
     setError("");
     try {
       const res = await dropService.getDropBySlug(slug);
-      if (res.campaign.status === "ENDED" || !res.campaign.isActive) {
-        const nextActive = await dropService.getActiveDrop();
-        if (nextActive && nextActive.campaign.slug !== slug) {
-          router.replace(`/drops/${encodeURIComponent(nextActive.campaign.slug)}`);
-          return;
-        }
-        setData(null);
-        return;
-      }
       setData(res);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {

@@ -96,13 +96,10 @@ export async function httpRequest<T>(
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-  } catch (err) {
+  } catch {
     throw new ApiError({
       status: 502,
-      message:
-        err instanceof Error
-          ? `Gagal terhubung ke server PUMVE (${err.message}).`
-          : "Koneksi ke server PUMVE terputus.",
+      message: "Koneksi ke server terganggu. Silakan coba beberapa saat lagi.",
       errorCode: "NETWORK_UNREACHABLE",
     });
   }
@@ -126,7 +123,7 @@ export async function httpRequest<T>(
 
     throw new ApiError({
       status: response.status || 500,
-      message: parsed?.message || `Terjadi kesalahan pada server (${response.status}).`,
+      message: parsed?.message || "Terjadi kesalahan pada server. Silakan coba lagi.",
       errorCode,
       errors: parsed?.errors ?? null,
       data: dataObj,
@@ -164,13 +161,10 @@ export async function httpUpload<T>(
       headers,
       body: formData,
     });
-  } catch (err) {
+  } catch {
     throw new ApiError({
       status: 502,
-      message:
-        err instanceof Error
-          ? `Gagal mengunggah file ke server (${err.message}).`
-          : "Koneksi upload ke server terputus.",
+      message: "Koneksi upload terganggu. Silakan coba beberapa saat lagi.",
       errorCode: "NETWORK_UNREACHABLE",
     });
   }
@@ -194,7 +188,7 @@ export async function httpUpload<T>(
 
     throw new ApiError({
       status: response.status || 500,
-      message: parsed?.message || `Gagal mengunggah file (${response.status}).`,
+      message: parsed?.message || "Gagal mengunggah file. Silakan coba lagi.",
       errorCode,
       errors: parsed?.errors ?? null,
       data: dataObj,

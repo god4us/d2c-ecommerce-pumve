@@ -1,3 +1,5 @@
+import type { DropSummary } from "./drop";
+
 export type GenderType = "UNISEX" | "MEN" | "WOMEN";
 
 export type CuttingType = "BOXY" | "OVERSIZED" | "REGULAR" | "BAGGY";
@@ -102,18 +104,8 @@ export interface EditorialBanner {
 export interface HomePayload {
   heroBanner?: EditorialBanner | null;
   banners: EditorialBanner[];
-  activeDropSummary: {
-    id: string;
-    slug: string;
-    title: string;
-    posterUrl?: string;
-    launchAt: string;
-    endsAt: string;
-    discountPercent: number;
-    maxQuota: number;
-    remainingQuota: number;
-    serverTime: string;
-    status: "UPCOMING" | "LIVE" | "ENDED";
-  } | null;
+  activeDropSummary: DropSummary | null;
+  lastEndedDrop?: DropSummary | null;
+  nextUpcomingDrop?: DropSummary | null;
   featuredProducts: Product[];
 }

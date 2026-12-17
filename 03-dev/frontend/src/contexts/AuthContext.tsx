@@ -16,7 +16,7 @@ export interface AuthContextValue {
   login: (input: LoginInput) => Promise<User>;
   register: (input: RegisterInput) => Promise<User>;
   googleLogin: (idToken: string) => Promise<User>;
-  syncGuestCartAfterAuth: () => Promise<void>;
+  syncGuestCartAfterAuth: () => Promise<number>;
   updateProfile: (input: UpdateProfileInput) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;
@@ -59,9 +59,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const mergeGuestCartIfPresent = useCallback(async () => {
+  const mergeGuestCartIfPresent = useCallback(async (): Promise<number> => {
     const guestItems = guestCartStorage.get();
-    if (guestItems.length === 0) return;
+    if (guestItems.length === 0) {
+      try {
+        const cart = await cartService.getCart();
+        return cart.items.length;
+      } catch {
+        return 0;
+      }
+    }
     const syncRes = await cartService.syncGuestCart(guestItems);
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("pumve:cart-synced", { detail: syncRes.cart }));
@@ -71,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } else {
       setSyncAdjustments(["Keranjang belanja tamu berhasil digabungkan ke akun Anda."]);
     }
+    return syncRes.cart.items.length;
   }, []);
 
   const login = useCallback(

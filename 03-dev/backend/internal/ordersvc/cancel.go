@@ -115,3 +115,67 @@ func CancelAndRestorePendingOrderTx(ctx context.Context, tx pgx.Tx, orderID stri
 
 	return nil
 }
+
+// RestoreOrderItemsToCartTx mengembalikan item pesanan yang masih memiliki stok ke keranjang user
+// tanpa melebihi stok varian yang tersedia saat ini.
+func RestoreOrderItemsToCartTx(ctx context.Context, tx pgx.Tx, userID, orderID string) (bool, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT oi.product_variant_id::text, SUM(oi.quantity)::int, pv.stock_qty
+		FROM order_items oi
+		JOIN product_variants pv ON pv.id = oi.product_variant_id
+		JOIN products p ON p.id = pv.product_id
+		WHERE oi.order_id::text = $1 AND p.is_active = TRUE
+		GROUP BY oi.product_variant_id, pv.stock_qty
+		ORDER BY oi.product_variant_id ASC
+	`, orderID)
+	if err != nil {
+		return false, fmt.Errorf("query order items for cart restore: %w", err)
+	}
+
+	type cartRestoreLine struct {
+		VariantID string
+		Qty       int
+		StockQty  int
+	}
+	var lines []cartRestoreLine
+	for rows.Next() {
+		var l cartRestoreLine
+		if err := rows.Scan(&l.VariantID, &l.Qty, &l.StockQty); err != nil {
+			rows.Close()
+			return false, fmt.Errorf("scan order item for cart restore: %w", err)
+		}
+		if l.Qty > 0 && l.StockQty > 0 {
+			lines = append(lines, l)
+		}
+	}
+	rows.Close()
+
+	if len(lines) == 0 {
+		return false, nil
+	}
+
+	var cartID string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO carts (user_id)
+		VALUES ($1::uuid)
+		ON CONFLICT (user_id) DO UPDATE SET updated_at = NOW()
+		RETURNING id::text
+	`, userID).Scan(&cartID)
+	if err != nil {
+		return false, fmt.Errorf("ensure cart for restore: %w", err)
+	}
+
+	for _, l := range lines {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO cart_items (cart_id, product_variant_id, quantity)
+			VALUES ($1::uuid, $2::uuid, LEAST($3::int, $4::int))
+			ON CONFLICT (cart_id, product_variant_id) DO UPDATE
+			SET quantity = LEAST($4::int, cart_items.quantity + EXCLUDED.quantity),
+			    updated_at = NOW()
+		`, cartID, l.VariantID, l.Qty, l.StockQty); err != nil {
+			return false, fmt.Errorf("restore variant %s to cart: %w", l.VariantID, err)
+		}
+	}
+
+	return true, nil
+}

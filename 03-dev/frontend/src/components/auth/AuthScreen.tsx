@@ -82,13 +82,14 @@ export function AuthScreen({ mode }: AuthScreenProps) {
         router.replace("/admin/orders");
         return;
       }
-      await syncGuestCartAfterAuth();
+      const cartItemCount = await syncGuestCartAfterAuth();
+      void cartItemCount;
       await Promise.all([refreshCart(), refreshPendingOrder()]);
-      if (nextPath && nextPath.startsWith("/")) {
+      if (nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")) {
         router.replace(nextPath);
         return;
       }
-      router.replace("/account");
+      router.replace("/");
     },
     [nextPath, refreshCart, refreshPendingOrder, router, syncGuestCartAfterAuth]
   );

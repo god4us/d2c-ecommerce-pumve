@@ -30,7 +30,7 @@ export function CheckoutConflictModal() {
     <Modal
       isOpen={isOpen}
       onClose={closeOverlay}
-      title={isQuotaExhausted ? "KUOTA PROMO 50% PENUH (409)" : "STOK VARIAN HABIS (409)"}
+      title={isQuotaExhausted ? "KUOTA PROMO 50% PENUH" : "STOK PRODUK HABIS"}
       maxWidthClass="max-w-md"
     >
       <div className="flex flex-col gap-4">

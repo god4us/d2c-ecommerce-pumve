@@ -39,8 +39,20 @@ export function FirstDropView({ data, isLoading, error, onRetry }: FirstDropView
 
   const campaign = data?.campaign;
   const isUpcoming = campaign ? campaign.status === "UPCOMING" : false;
+  const isEnded = campaign
+    ? campaign.status === "ENDED" || Boolean(campaign.isEnded)
+    : false;
+  const isAllSoldOut = campaign ? Boolean(campaign.isAllProductsSoldOut) : false;
+  const isClosedExperience = isEnded || isAllSoldOut;
+  const isQuotaExhausted = campaign
+    ? Boolean(campaign.isQuotaExhausted) || campaign.remainingQuota <= 0
+    : false;
   const isQuotaOpen = campaign
-    ? campaign.status === "LIVE" && campaign.remainingQuota > 0 && !data?.userHasClaimed
+    ? campaign.status === "LIVE" &&
+      !isEnded &&
+      !isQuotaExhausted &&
+      !isAllSoldOut &&
+      !data?.userHasClaimed
     : false;
 
   const resolveSize = (productId: string, variants: { size: SizeCode; stockQty: number }[]) => {
@@ -49,7 +61,7 @@ export function FirstDropView({ data, isLoading, error, onRetry }: FirstDropView
   };
 
   const handleQuickAdd = async (productId: string) => {
-    if (!data || isUpcoming) return;
+    if (!data || isUpcoming || isEnded) return;
     const product = data.products.find((p) => p.id === productId);
     if (!product || product.isSoldOut) return;
 
@@ -148,66 +160,134 @@ export function FirstDropView({ data, isLoading, error, onRetry }: FirstDropView
                       fill
                       priority
                       sizes="(max-width: 768px) 100vw, 672px"
-                      className="object-cover"
+                      className={`object-cover ${
+                        isClosedExperience ? "opacity-60 grayscale" : ""
+                      }`}
                     />
+                    {isClosedExperience ? (
+                      <div className="absolute left-3 top-3 border border-[#F4F2ED]/40 bg-[#0A0A0A]/90 px-3 py-1 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#F4F2ED]">
+                        {isEnded ? "EVENT BERAKHIR" : "SOLD OUT"}
+                      </div>
+                    ) : null}
                   </div>
                 ) : (
                   <BrandLogo variant="capsule" placement="custom" />
                 )}
-                <p className="mt-5 font-mono text-xs uppercase tracking-[0.1em] text-[#D4D4D4]">
-                  {campaign.status === "UPCOMING"
+
+                {isClosedExperience ? (
+                  <span className="mb-3 border border-[#404040] bg-[#141414] px-3 py-1 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#F4F2ED]">
+                    {isEnded ? "EVENT BERAKHIR" : "SOLD OUT"}
+                  </span>
+                ) : null}
+
+                <p className="mt-2 font-mono text-xs uppercase tracking-[0.1em] text-[#D4D4D4]">
+                  {isUpcoming
                     ? `Dirilis pada ${formatDateWIB(campaign.launchAt)}`
-                    : `Periode Drop s.d ${formatDateWIB(campaign.endsAt)}`}
+                    : isEnded
+                      ? `Periode Drop berakhir pada ${formatDateWIB(campaign.endsAt)}`
+                      : `Periode Drop s.d ${formatDateWIB(campaign.endsAt)}`}
                 </p>
                 <h1 className="font-display-hero mt-2 text-[#F4F2ED]">{campaign.title}</h1>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#D4D4D4]">
                   {campaign.description}
                 </p>
 
-                <div className="mt-8 grid w-full grid-cols-1 gap-4 text-left">
-                  <FirstDropCountdown
-                    targetAt={isUpcoming ? campaign.launchAt : campaign.endsAt}
-                    serverTime={data.serverTime}
-                    label={isUpcoming ? "Rilis Dalam" : "Berakhir Dalam"}
-                    inverted
-                  />
-                  <DropQuotaMeter
-                    maxQuota={campaign.maxQuota}
-                    remainingQuota={campaign.remainingQuota}
-                    maxQtyPerUser={campaign.maxQtyPerUser}
-                    inverted
-                  />
-                </div>
+                {isClosedExperience ? (
+                  <div className="mt-8 w-full border border-[#404040] bg-[#141414] p-6 text-left">
+                    <p className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#F4F2ED]">
+                      {isEnded ? "DROP TELAH SELESAI" : "SELURUH STOK TERJUAL HABIS"}
+                    </p>
+                    <p className="mt-2 text-sm leading-relaxed text-[#D4D4D4]">
+                      {campaign.quotaSoldOutLabel
+                        ? `${campaign.quotaSoldOutLabel} `
+                        : ""}
+                      {isEnded
+                        ? `Periode promo rilis ini resmi ditutup pada ${formatDateWIB(
+                            campaign.endsAt
+                          )}.`
+                        : "Seluruh stok artikel pada edisi ini telah habis terjual."}
+                    </p>
+                    <div className="mt-5 flex flex-wrap gap-3">
+                      {data.nextUpcomingDrop ? (
+                        <Link href={`/drops/${encodeURIComponent(data.nextUpcomingDrop.slug)}`}>
+                          <Button
+                            variant="secondary"
+                            className="bg-[var(--color-surface)] text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+                          >
+                            LIHAT RILIS BERIKUTNYA →
+                          </Button>
+                        </Link>
+                      ) : null}
+                      <Link href="/catalog">
+                        <Button
+                          variant={data.nextUpcomingDrop ? "inverseOutline" : "secondary"}
+                          className={
+                            data.nextUpcomingDrop
+                              ? ""
+                              : "bg-[var(--color-surface)] text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+                          }
+                        >
+                          JELAJAHI KATALOG
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-8 grid w-full grid-cols-1 gap-4 text-left">
+                      <FirstDropCountdown
+                        targetAt={isUpcoming ? campaign.launchAt : campaign.endsAt}
+                        serverTime={data.serverTime}
+                        label={isUpcoming ? "Rilis Dalam" : "Berakhir Dalam"}
+                        inverted
+                      />
+                      <DropQuotaMeter
+                        maxQuota={campaign.maxQuota}
+                        remainingQuota={campaign.remainingQuota}
+                        maxQtyPerUser={campaign.maxQtyPerUser}
+                        inverted
+                      />
+                    </div>
 
-                {/* Campaign State Notice */}
-                <div className="mt-5 w-full text-left">
-                  {isUpcoming ? (
-                    <div className="flex items-start gap-2.5 border border-[#404040] bg-[#141414] p-4 text-xs text-[#F4F2ED]">
-                      <Lock className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
-                      <span>
-                        Rilis belum dibuka. Pembelian akan dibuka otomatis pada{" "}
-                        {formatDateWIB(campaign.launchAt)}.
-                      </span>
+                    {/* Campaign State Notice */}
+                    <div className="mt-5 w-full text-left">
+                      {isUpcoming ? (
+                        <div className="flex items-start gap-2.5 border border-[#404040] bg-[#141414] p-4 text-xs text-[#F4F2ED]">
+                          <Lock className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+                          <span>
+                            Rilis belum dibuka. Pembelian akan dibuka otomatis pada{" "}
+                            {formatDateWIB(campaign.launchAt)}.
+                          </span>
+                        </div>
+                      ) : isQuotaExhausted ? (
+                        <div className="flex items-start gap-2.5 border border-[#F4F2ED]/40 bg-[#141414] p-4 text-xs text-[#F4F2ED]">
+                          <Info className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+                          <div className="space-y-1">
+                            <p className="font-mono font-semibold uppercase tracking-[0.04em]">
+                              Kuota Promo {campaign.discountPercent}% Telah Terpenuhi
+                            </p>
+                            <p className="text-[#D4D4D4]">
+                              {campaign.quotaSoldOutLabel
+                                ? `${campaign.quotaSoldOutLabel} `
+                                : ""}
+                              Anda tetap dapat membeli produk dengan harga normal selama stok
+                              masih tersedia.
+                            </p>
+                          </div>
+                        </div>
+                      ) : data.userHasClaimed ? (
+                        <div className="flex items-start gap-2.5 border border-[#404040] bg-[#141414] p-4 text-xs text-[#F4F2ED]">
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+                          <span>
+                            Akun Anda sudah pernah mengklaim promo First-Drop pada rilis ini
+                            (maks. {campaign.maxQtyPerUser} pcs/akun). Pembelian berikutnya tetap
+                            dapat dilakukan dengan harga normal.
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
-                  ) : data.userHasClaimed ? (
-                    <div className="flex items-start gap-2.5 border border-[#404040] bg-[#141414] p-4 text-xs text-[#F4F2ED]">
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
-                      <span>
-                        Akun Anda sudah pernah mengklaim promo First-Drop pada rilis ini (maks.{" "}
-                        {campaign.maxQtyPerUser} pcs/akun). Pembelian berikutnya tetap dapat
-                        dilakukan dengan harga normal.
-                      </span>
-                    </div>
-                  ) : campaign.remainingQuota <= 0 ? (
-                    <div className="flex items-start gap-2.5 border border-[#404040] bg-[#141414] p-4 text-xs text-[#D4D4D4]">
-                      <Info className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
-                      <span>
-                        Kuota promo First-Drop sudah habis. Anda tetap dapat membeli seluruh
-                        artikel koleksi ini dengan harga normal.
-                      </span>
-                    </div>
-                  ) : null}
-                </div>
+                  </>
+                )}
               </div>
             </section>
 
@@ -365,15 +445,17 @@ export function FirstDropView({ data, isLoading, error, onRetry }: FirstDropView
                                 variant="primary"
                                 fullWidth
                                 size="compact"
-                                disabled={isUpcoming || product.isSoldOut}
+                                disabled={isUpcoming || isEnded || product.isSoldOut}
                                 isLoading={addingProductId === product.id}
                                 onClick={() => void handleQuickAdd(product.id)}
                               >
-                                {isUpcoming
-                                  ? "MENUNGGU RILIS"
-                                  : product.isSoldOut
-                                    ? "SOLD OUT"
-                                    : "TAMBAH KE KERANJANG"}
+                                {isEnded
+                                  ? "EVENT BERAKHIR"
+                                  : isUpcoming
+                                    ? "MENUNGGU RILIS"
+                                    : product.isSoldOut
+                                      ? "SOLD OUT"
+                                      : "TAMBAH KE KERANJANG"}
                               </Button>
                             )}
                           </div>

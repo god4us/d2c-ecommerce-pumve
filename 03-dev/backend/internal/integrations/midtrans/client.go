@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -149,6 +150,8 @@ func (c *Client) CreateSnapTransaction(ctx context.Context, req SnapTransactionR
 	}, nil
 }
 
+var ErrAlreadyPaid = errors.New("transaction already settled in midtrans")
+
 func (c *Client) CancelTransaction(ctx context.Context, orderCode string) error {
 	if c.IsMockMode() {
 		return nil
@@ -169,8 +172,18 @@ func (c *Client) CancelTransaction(ctx context.Context, orderCode string) error 
 	defer resp.Body.Close()
 	_, _ = io.ReadAll(resp.Body)
 
-	// 200 (cancelled), 404 (not created in Midtrans yet), 412 (already expired/cancelled) are safe
-	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusPreconditionFailed {
+	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNotFound {
+		return nil
+	}
+	if resp.StatusCode == http.StatusPreconditionFailed {
+		st, _, stErr := c.GetTransactionStatus(ctx, orderCode)
+		if stErr == nil {
+			txStatus := strings.ToLower(strings.TrimSpace(st.TransactionStatus))
+			fraudStatus := strings.ToLower(strings.TrimSpace(st.FraudStatus))
+			if txStatus == "settlement" || (txStatus == "capture" && (fraudStatus == "accept" || fraudStatus == "")) {
+				return ErrAlreadyPaid
+			}
+		}
 		return nil
 	}
 	return fmt.Errorf("midtrans cancel status %d", resp.StatusCode)

@@ -20,7 +20,7 @@ function validateAddress(input: AddressInput): FieldErrors | null {
     errors.postalCode = "Kode pos wajib tepat 5 digit angka.";
   }
   if (!input.biteshipAreaId) {
-    errors.biteshipAreaId = "Pilih kecamatan / kode pos dari daftar Biteship.";
+    errors.biteshipAreaId = "Pilih kecamatan / kode pos dari daftar tujuan.";
   }
   if (!input.addressDetail || input.addressDetail.trim().length < 6) {
     errors.addressDetail = "Detail alamat jalan wajib diisi lengkap.";

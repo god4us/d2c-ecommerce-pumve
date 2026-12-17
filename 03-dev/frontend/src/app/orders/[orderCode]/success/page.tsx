@@ -53,7 +53,7 @@ export default function OrderSuccessPage() {
               window.dispatchEvent(new CustomEvent("pumve:order-updated", { detail: res }));
             }
           } catch {
-            // Abaikan bila status belum tersedia di Midtrans; tampilkan data terbaru
+            // Abaikan bila status pembayaran belum terbarui; tampilkan data terbaru
           }
         }
         if (active) setOrder(res);
@@ -119,7 +119,7 @@ export default function OrderSuccessPage() {
             </h1>
             <p className="mt-2 text-sm text-[var(--color-ink-secondary)]">
               Pesanan Anda sedang dipersiapkan oleh studio PUMVE untuk proses pengemasan dan serah
-              terima kurir Biteship.
+              terima kurir pengiriman.
             </p>
 
             <div className="mt-6 border border-[var(--color-hairline)] bg-[var(--color-surface-muted)] p-4">
