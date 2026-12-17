@@ -180,3 +180,10 @@ npm run dev
   ```sql
   UPDATE users SET role = 'ADMIN' WHERE email = 'your-account@example.com';
   ```
+
+### Demo Credentials (Sandbox)
+
+| Role | Email | Password | Notes |
+| --- | --- | --- | --- |
+| **Admin** | `admin@pumve.id` | `admin12345` | Full access to `/admin/*` (Hero, Products, Drops, Orders, Lookbook, Settings). Storefront checkout is locked in *Admin Preview Mode*. |
+| **Customer** | *Register / Google OAuth* | — | Use 1-click **Continue with Google** or register a new account to test cart sync, Biteship shipping rates, and Midtrans Sandbox payment (`https://simulator.sandbox.midtrans.com`). |
